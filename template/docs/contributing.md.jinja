@@ -13,7 +13,7 @@ dependency and is committed.
 git clone https://github.com/[= owner =]/[= repository =].git
 cd [= repository =]
 uv sync                       # the environment: [= project_name =], editable, and the dev group
-uv run pre-commit install     # the hooks: ruff, on every commit
+uv run pre-commit install     # the hooks: ruff (the locked one), on every commit
 ```
 
 ## Testing
@@ -84,8 +84,11 @@ git push --follow-tags
 bump-my-version sets the version ([% if version_module %]`[= version_module =]`[% else %]`pyproject.toml` and `uv.lock`[% endif %],
 `zensical.toml`'s `release`, `CITATION.cff`), turns `## Unreleased` into the
 version's section, commits `chore(release): vX.Y.Z` and tags `vX.Y.Z`. The tag
-starts `release.yml`: CI on the tag, the sdist and the wheel checked, PyPI by
-trusted publishing, the GitHub release from the changelog[% if image %], and the image[% endif %].
+starts `release.yml`: the sdist and the wheel checked, PyPI by trusted
+publishing, the GitHub release from the changelog[% if image %], and the image[% endif %].
+The release does not run CI again: it is cut from a `[= default_branch =]` whose CI is
+green, the tagged tree differs from it by the version alone, and macOS runners can be too
+scarce to wait for.
 [% if bioconda %]
 Bioconda's bot picks up the release; when runtime dependencies changed, the
 recipe's are updated in bioconda-recipes the same day.

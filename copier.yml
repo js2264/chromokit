@@ -254,7 +254,7 @@ line_length:
 
 ruff_version:
   type: str
-  help: The ruff of uv.lock, which pre-commit runs too (appendix B.1 checks it)
+  help: ruff's floor in the dev group (pre-commit runs the ruff of uv.lock, which Dependabot bumps)
   default: "0.17.4"
 
 ty_required:
