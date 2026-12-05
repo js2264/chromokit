@@ -25,6 +25,15 @@ token or kit file is a major one.
   take (`ruff check --force-exclude --fix` on Python and notebooks,
   `ruff format --force-exclude` on those and Markdown), and the lint step is
   gone. `ruff_version` stays: it is the floor of ruff in the dev group.
+- **The Hugo theme builds on Hugo 0.156.0 and later.** Its icon partial read
+  `site.Data`, which Hugo 0.156.0 deprecated for `hugo.Data` and a later
+  release removed: the starter failed to build on Hugo 0.171.0 (`Example (hugo)`
+  in CI installs the latest). The partial reads `hugo.Data` from 0.156.0 and
+  `site.Data` before it, so `min_version` stays 0.120.0. The starter builds
+  and renders its 8 icons on Hugo 0.147.8, 0.155.3, 0.156.0 and 0.171.0. Two
+  deprecation warnings stay, for `languageCode` (Hugo 0.158.0): the replacement
+  does not exist before it, so the theme keeps the old one until its minimum
+  moves.
 
 To bring a repository to 0.2.2, `uvx copier update --vcs-ref v0.2.2`: it
 removes the pin check, the `ci` job of `release.yml` and `workflow_call`,

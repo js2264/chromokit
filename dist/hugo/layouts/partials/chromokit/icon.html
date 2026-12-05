@@ -1,2 +1,11 @@
 {{- /* An icon from chromokit's set, inline: {{ partial "chromokit/icon.html" "github" }} */ -}}
-{{- with index site.Data.chromokit_icons . -}}{{ . | safeHTML }}{{- end -}}
+{{- /* The data is hugo.Data from Hugo 0.156.0, which deprecated site.Data and later removed it: a build that
+       evaluates site.Data on a Hugo without it fails. Each branch runs on its own Hugo only, so the theme
+       keeps its min_version. */ -}}
+{{- $icons := dict -}}
+{{- if ge hugo.Version "0.156.0" -}}
+  {{- $icons = hugo.Data.chromokit_icons -}}
+{{- else -}}
+  {{- $icons = site.Data.chromokit_icons -}}
+{{- end -}}
+{{- with index $icons . -}}{{ . | safeHTML }}{{- end -}}
