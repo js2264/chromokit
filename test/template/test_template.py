@@ -199,8 +199,17 @@ def test_the_files_parse(rendered):
         if ".git/" not in str(file):
             yaml.safe_load(file.read_text())
     pre_commit = yaml.safe_load((path / ".pre-commit-config.yaml").read_text())
-    ruff = [repo for repo in pre_commit["repos"] if "ruff-pre-commit" in repo["repo"]]
-    assert ruff[0]["rev"] == f"v{answers['ruff_version']}"
+    # ruff is the locked one: no pre-commit repository of its own, so nothing
+    # to keep equal to uv.lock, and Dependabot's bumps of it need no second edit.
+    assert not [repo for repo in pre_commit["repos"] if "ruff-pre-commit" in repo["repo"]]
+    local = {hook["id"]: hook for repo in pre_commit["repos"] if repo["repo"] == "local" for hook in repo["hooks"]}
+    assert local["ruff-check"]["entry"].startswith("uv run --locked ruff check ")
+    assert local["ruff-format"]["entry"].startswith("uv run --locked ruff format ")
+    assert all(hook["language"] == "system" for hook in local.values())
+    release = yaml.safe_load((path / ".github" / "workflows" / "release.yml").read_text())
+    assert "ci" not in release["jobs"] and "needs" not in release["jobs"]["build"]
+    ci = yaml.safe_load((path / ".github" / "workflows" / "ci.yml").read_text())
+    assert "workflow_call" not in (ci.get("on") or ci.get(True))
 
 
 def test_the_citation_validates(rendered):
@@ -351,14 +360,16 @@ def test_ruff_and_ty_pass(sample):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_the_lint_jobs_checks_pass(sample):
-    """The lint job's check that pre-commit's ruff is the locked ruff
-    (appendix B.1), run as the workflow writes it; and pre-commit itself."""
+def test_pre_commit_passes_with_the_locked_ruff(sample):
+    """pre-commit, with the hooks the template writes: ruff's run through
+    `uv run --locked`, so they are the ruff of uv.lock, whichever version
+    Dependabot has bumped it to, with no second place to edit."""
     project, _ = sample
-    script = _steps(project, "ci.yml", "lint")["pre-commit's ruff is the ruff of uv.lock"]["run"]
-    run("bash", "-e", "-c", script, cwd=project)
+    lint = _steps(project, "ci.yml", "lint")
+    assert not [name for name in lint if "pre-commit" in name], "CI no longer checks a pin"
     result = run("uv", "run", "--locked", "pre-commit", "run", "--all-files", cwd=project, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "ruff check" in result.stdout and "ruff format" in result.stdout
 
 
 def test_the_docs_build(sample):

@@ -4,6 +4,33 @@ All notable changes to chromokit. Versions follow [semver](https://semver.org):
 a changed token value is a minor release; a renamed or removed `.cx-*` class,
 token or kit file is a major one.
 
+## [0.2.2] - 2026-12-05
+
+### Fixed
+
+- **The template's `release.yml` no longer runs CI on the tag.** It called
+  `ci.yml` and waited for it, macOS jobs included, and an organization's macOS
+  runners can fail to come for hours: a job that gets none is cancelled, the
+  release stopped with it, and re-running it ran the `release.yml` of the same
+  tagged commit again (hicstuff 4.1.0 was published nowhere for hours on 1
+  December). A release is cut from a default branch whose CI is green, and the
+  tagged tree differs from it by the version alone. With nothing calling it,
+  `ci.yml` loses its `workflow_call` trigger, and its concurrency group and
+  `cancel-in-progress` the expressions that existed for that call.
+- **The template's pre-commit runs the ruff of `uv.lock`.** Its ruff hooks were
+  astral-sh/ruff-pre-commit's, pinned to a `rev` that a lint step of CI
+  checked against `uv.lock`: every Dependabot bump of ruff then failed Lint
+  until someone edited `.pre-commit-config.yaml` too. The hooks are `local`
+  ones that run `uv run --locked ruff`, on the files the ruff-pre-commit hooks
+  take (`ruff check --force-exclude --fix` on Python and notebooks,
+  `ruff format --force-exclude` on those and Markdown), and the lint step is
+  gone. `ruff_version` stays: it is the floor of ruff in the dev group.
+
+To bring a repository to 0.2.2, `uvx copier update --vcs-ref v0.2.2`: it
+removes the pin check, the `ci` job of `release.yml` and `workflow_call`,
+and swaps the ruff hooks. A repository that already dropped CI from its
+release (hicstuff, metaTOR) takes no change from the first.
+
 ## [0.2.1] - 2026-11-26
 
 ### Fixed
