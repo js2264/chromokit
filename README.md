@@ -164,7 +164,8 @@ hicstuff, metaTOR, instaGRAAL, chromosight and tinymapper
 zizmor, the files parsed, the citation validated); then applies it to three
 sample packages, a click group, console scripts and a docopt command line,
 and runs what their CI would: `uv lock`, the tests, ruff, ty, pre-commit, the
-docs' build, bump-my-version, the build, and the install job's own scripts.
+docs' build, bump-my-version (a release, and a release candidate then its
+release), the build, and the install job's own scripts.
 
 ## Other ways in
 

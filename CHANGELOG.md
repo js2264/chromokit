@@ -4,6 +4,36 @@ All notable changes to chromokit. Versions follow [semver](https://semver.org):
 a changed token value is a minor release; a renamed or removed `.cx-*` class,
 token or kit file is a major one.
 
+## [0.3.0] - 2026-12-06
+
+### Added
+
+- **The template cuts release candidates.** bump-my-version read X.Y.Z alone:
+  `bump --new-version X.Y.Zrc1` dropped the `rc1` and made the release itself.
+  And a candidate tagged by hand needed a changelog section of its own, which
+  left its release's empty, so the release failed its changelog check. It also
+  made a GitHub release that was not marked as a pre-release, and pushed its
+  image as `latest`. Now:
+  - `[tool.bumpversion]` reads X.Y.ZrcN (PEP 440). `bump --new-version
+    X.Y.Zrc1` makes a candidate, `bump pre_n` the next one and `bump pre_l`
+    the release; `bump minor`, `patch` and `major` make a release as before. A
+    candidate sets the version wherever a release does, but leaves
+    `## Unreleased` to its release.
+  - `release.yml` tells a pre-release by its version (a, b, rc or dev). Its
+    changelog check reads `## Unreleased`, and it goes to PyPI, where pip and
+    uv install it only when asked. It makes no GitHub release, because Zenodo
+    archives every published release, pre-releases included (invenio-github
+    skips only drafts), and its records can't be deleted. Its image is tagged
+    with its version, never `latest`. The image tags read versions as PEP 440
+    (`type=pep440`), which gives a release the same tags as before; the
+    `vX.Y.Z` tags of `image_v_tags` are a `prefix`, which a pre-release keeps.
+  - `docs/contributing.md` says how.
+
+To bring a repository to 0.3.0, run `uvx copier update --vcs-ref v0.3.0`. It
+changes `[tool.bumpversion]` in `pyproject.toml` and `release.yml`.
+`docs/contributing.md` belongs to the repository: copy the template's
+paragraph on candidates into its *Releasing* section by hand.
+
 ## [0.2.2] - 2026-12-05
 
 ### Fixed

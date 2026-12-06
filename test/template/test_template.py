@@ -11,8 +11,8 @@
   repository applies it: the template, chromokit's docs and report kits, the
   package's own dependencies; then what its CI runs: `uv lock`, the tests,
   ruff, ty, the check of pre-commit's ruff, pre-commit, the docs' build and
-  `chromokit check`, bump-my-version's dry run, the build and twine, and the
-  install job's own scripts.
+  `chromokit check`, bump-my-version's dry run, a release candidate then its
+  release, the build and twine, and the install job's own scripts.
 
 Every tool runs through uvx or uv, at a pinned version, and node runs
 chromokit's command line. The template is rendered from the working tree
@@ -208,6 +208,14 @@ def test_the_files_parse(rendered):
     assert all(hook["language"] == "system" for hook in local.values())
     release = yaml.safe_load((path / ".github" / "workflows" / "release.yml").read_text())
     assert "ci" not in release["jobs"] and "needs" not in release["jobs"]["build"]
+    # A pre-release makes no GitHub release, which Zenodo would archive, and
+    # no image of it is latest.
+    assert "needs.build.outputs.prerelease == 'false'" in release["jobs"]["github-release"]["if"]
+    if answers["image"]:
+        meta = next(step for step in release["jobs"]["image"]["steps"] if step.get("id") == "meta")
+        tags = meta["with"]["tags"].splitlines()
+        assert tags and all(tag.startswith(("type=pep440,", "type=raw,")) for tag in tags), tags
+        assert all("prerelease == 'false'" in tag for tag in tags if "value=latest" in tag), tags
     ci = yaml.safe_load((path / ".github" / "workflows" / "ci.yml").read_text())
     assert "workflow_call" not in (ci.get("on") or ci.get(True))
 
@@ -390,9 +398,63 @@ def test_bump_my_version_finds_every_version(sample):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_a_release_candidate_then_its_release(sample, tmp_path):
+    """`bump --new-version X.Y.Zrc1`, then `bump pre_n`: a candidate's version
+    wherever a release's goes, `## Unreleased` left to the release, and a wheel
+    release.yml takes for a pre-release. `bump pre_l` makes the release, and a
+    release goes no further."""
+    project, answers = sample
+    repo = tmp_path / "repository"
+    shutil.copytree(project, repo, ignore=shutil.ignore_patterns(".git", ".venv", "dist", "site", "release-notes.md"))
+    changelog = repo / "docs" / "changelog.md"
+    changelog.write_text(changelog.read_text().replace("## Unreleased\n", "## Unreleased\n\n### Added\n\n- A thing.\n"))
+    unreleased = changelog.read_text()
+
+    def bump(*args, check=True):
+        """bump-my-version, from the sample's environment, on the copy."""
+        command = ["uv", "run", "--project", project, "--locked", "bump-my-version", "bump", "--no-commit", "--no-tag"]
+        return run(*command, *args, cwd=repo, check=check)
+
+    def versions():
+        """The version, in each file that holds one."""
+        pyproject = tomllib.loads((repo / "pyproject.toml").read_text())
+        found = {pyproject["tool"]["bumpversion"]["current_version"]}
+        if answers["version_module"]:
+            found.update(re.findall(r'__version__ = "([^"]+)"', (repo / answers["version_module"]).read_text()))
+        else:
+            found.add(pyproject["project"]["version"])
+            name = re.escape(answers["distribution"])
+            found.update(re.findall(rf'^name = "{name}"\nversion = "([^"]+)"', (repo / "uv.lock").read_text(), re.M))
+        found.add(tomllib.loads((repo / "zensical.toml").read_text())["project"]["extra"]["release"])
+        found.add(yaml.safe_load((repo / "CITATION.cff").read_text())["version"])
+        return found
+
+    major, minor, _ = answers["version"].split(".")
+    release = f"{major}.{int(minor) + 1}.0"
+    bump("--new-version", f"{release}rc1")
+    assert versions() == {f"{release}rc1"}
+    assert changelog.read_text() == unreleased
+    bump("pre_n")
+    assert versions() == {f"{release}rc2"}
+    assert changelog.read_text() == unreleased
+    # release.yml, on the candidate's tag: its wheel's version, a pre-release.
+    run("uv", "build", "--quiet", "--wheel", "--out-dir", tmp_path / "dist", cwd=repo)
+    step = _steps(repo, "release.yml", "build")["The tag is v, then the wheel's version"]["run"]
+    output = tmp_path / "output"
+    run("bash", "-e", "-c", step, cwd=tmp_path, env={**os.environ, "TAG": f"v{release}rc2", "GITHUB_OUTPUT": str(output)})
+    assert output.read_text() == f"version={release}rc2\nprerelease=true\n"
+    bump("pre_l")
+    assert versions() == {release}
+    dated = rf"## Unreleased\n\n## \[{re.escape(release)}\] - \d{{4}}-\d{{2}}-\d{{2}}\n\n### Added\n\n- A thing\.\n"
+    assert re.search(dated, changelog.read_text()), changelog.read_text()
+    further = bump("pre_l", check=False)
+    assert further.returncode != 0 and "maximum value" in further.stdout + further.stderr
+
+
 def test_the_release_builds_and_checks(sample, tmp_path):
-    """release.yml's checks on a version: the build, twine, the changelog's
-    section (appendix B.2), the sdist's test data."""
+    """release.yml's checks on a version: the build, twine, the tag against
+    the wheel's version, the changelog's section (appendix B.2; a candidate's
+    is `## Unreleased`), the sdist's test data."""
     project, answers = sample
     dist = tmp_path / "dist"
     run("uv", "build", "--quiet", "--out-dir", dist, cwd=project)
@@ -403,19 +465,39 @@ def test_the_release_builds_and_checks(sample, tmp_path):
     sdist = next(dist.glob("*.tar.gz"))
     files = run("tar", "-tzf", sdist).stdout
     assert ("/tests/data/" in files) == answers["sdist_test_data"]
-    # The changelog's section for a version, as release.yml extracts it.
+    # The tag is v and the wheel's version, which is no pre-release.
+    steps = _steps(project, "release.yml", "build")
+    tag_step = steps["The tag is v, then the wheel's version"]["run"]
+    output = tmp_path / "output"
+    env = {**os.environ, "GITHUB_OUTPUT": str(output)}
+    run("bash", "-e", "-c", tag_step, cwd=tmp_path, env={**env, "TAG": f"v{answers['version']}"})
+    assert output.read_text() == f"version={answers['version']}\nprerelease=false\n"
+    wrong = run("bash", "-e", "-c", tag_step, cwd=tmp_path, env={**env, "TAG": "v9.9.9"}, check=False)
+    assert wrong.returncode == 1 and f"is not v{answers['version']}" in wrong.stdout
+    # The changelog's section for a version, as release.yml extracts it; a
+    # candidate's is `## Unreleased`, which its bump leaves to the release.
     changelog = project / "docs" / "changelog.md"
     before = changelog.read_text()
-    changelog.write_text(before.replace("## Unreleased\n", "## Unreleased\n\n## [9.9.9] - 2026-11-26\n\n### Added\n\n- A thing.\n"))
+    notes = project / "release-notes.md"
+
+    def section(version, prerelease):
+        env = {**os.environ, "VERSION": version, "PRERELEASE": prerelease}
+        return run("bash", "-e", "-c", steps["The changelog's section for it"]["run"], cwd=project, env=env, check=False)
+
     try:
-        script = _steps(project, "release.yml", "build")["The changelog's section for it"]["run"]
-        run("bash", "-e", "-c", script, cwd=project, env={**os.environ, "VERSION": "9.9.9"})
-        assert (project / "release-notes.md").read_text().strip() == "### Added\n\n- A thing."
-        missing = run("bash", "-e", "-c", script, cwd=project, env={**os.environ, "VERSION": "9.9.8"}, check=False)
-        assert missing.returncode == 1 and "has no entry for 9.9.8" in missing.stdout
+        changelog.write_text(before.replace("## Unreleased\n", "## Unreleased\n\n## [9.9.9] - 2026-11-26\n\n### Added\n\n- A thing.\n"))
+        assert section("9.9.9", "false").returncode == 0
+        assert notes.read_text().strip() == "### Added\n\n- A thing."
+        missing = section("9.9.8", "false")
+        assert missing.returncode == 1 and "has nothing under ## [9.9.8]" in missing.stdout
+        empty = section("9.9.9rc1", "true")
+        assert empty.returncode == 1 and "has nothing under ## Unreleased" in empty.stdout
+        changelog.write_text(before.replace("## Unreleased\n", "## Unreleased\n\n### Fixed\n\n- Another thing.\n"))
+        assert section("9.9.9rc1", "true").returncode == 0
+        assert notes.read_text().strip() == "### Fixed\n\n- Another thing."
     finally:
         changelog.write_text(before)
-        (project / "release-notes.md").unlink(missing_ok=True)
+        notes.unlink(missing_ok=True)
 
 
 def test_the_install_job(sample, tmp_path):
