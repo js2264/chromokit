@@ -4,6 +4,141 @@ All notable changes to chromokit. Versions follow [semver](https://semver.org):
 a changed token value is a minor release; a renamed or removed `.cx-*` class,
 token or kit file is a major one.
 
+## [0.3.1] - 2026-12-10
+
+### Added
+
+- **Dependency review** (`dependency-review.yml`, CONVENTIONS.md § 19): on
+  each pull request, `actions/dependency-review-action` compares the
+  dependencies of the base and the head, as GitHub's dependency graph reads
+  `pyproject.toml` and `uv.lock`, and fails when a version that the pull
+  request adds has a known vulnerability. It needs the repository's
+  dependency graph (Settings, Advanced Security), free for a public
+  repository: without it, GitHub's API answers 403 and the check fails, so
+  turn it on before updating.
+- **CI's MultiQC step** (`multiqc_run` and `multiqc_samples`, CONVENTIONS.md
+  § 12). `multiqc_run` is bash that writes the reports of runs of the test
+  data under `"$REPORTS"`, where `cli <command> ARGS` runs a command of the
+  locked environment. `ci.yml` then runs MultiQC 1.35 on them, with
+  `--strict`, on the newest Python on Linux, and fails unless its General
+  Statistics give each sample of `multiqc_samples` a row in which one of the
+  tool's columns is filled. Empty, the default, writes no step: the six
+  repositories run their own.
+- **An integration job in a conda environment** (`conda_env` and
+  `conda_run`), for the programs pip cannot install, on tinymapper's own. It
+  fetches micromamba from conda-forge and checks it against its sha256 (a
+  third-party action would be pinned to a commit), creates the environment
+  of `conda_env` (a conda-lock file or an `environment.yml`, which holds
+  Python and pip), installs the checkout and pytest in it, and runs
+  `conda_run`: bash, where `in_env COMMAND ARGS` runs a command in the
+  environment (`in_env python -m pytest --no-cov` by default). Empty, the
+  default, writes no job.
+
+### Fixed
+
+- **Dependabot keeps the floors.** With no `versioning-strategy`, Dependabot's
+  uv updater raises the floor of each dependency it updates to the new
+  release whenever the description in `pyproject.toml` differs from the
+  summary of the latest release on PyPI, which it takes for an application's.
+  When they match, it widens, which leaves a floor alone. That raised
+  metacooler's floors on 30 November 2026, when its description had lost a
+  prefix that 0.4.0's summary still had, and tinymapper's on 6 December.
+  `dependabot.yml` now sets `versioning-strategy: increase-if-necessary`: the
+  lock moves, and a requirement changes only when a release falls outside it.
+- **Auto-merge waits for a ruleset's checks.** `gh pr merge --auto` merges at
+  once a pull request that nothing blocks, so in a repository without a
+  ruleset, Dependabot's grouped pull request merged before CI ran
+  (tinymapper's #7, 18 seconds after it opened), and the workflow's comment
+  said the opposite. `dependabot-automerge.yml` now asks GitHub's rules API
+  whether a ruleset requires checks on the pull request's base branch, and
+  turns auto-merge on only then. Otherwise the pull request waits for a
+  review, and the job says so in a notice. The template's tests run the step
+  against the API's answers.
+- **The API page is written only where the API has one.** Every `copier
+  copy` and `update` wrote `docs/api/<package>.md`, which `_skip_if_exists`
+  skips only when it exists, so metaTOR and instaGRAAL, whose API pages are
+  one per module, deleted it after each update. A new question, `api_pages`,
+  says which: `package`, the default, writes the one page; `modules` writes
+  none, the pages and their nav being the repository's.
+- **`docs_url`'s default keeps the repository's name as it is written.** It
+  lowercased the name, and GitHub Pages serves a site under the name as it
+  is written: `/instagraal/` and `/metator/` were 404s. The six
+  repositories' answers already name the right URL.
+- **The maintainers, and who the site names.** `maintainers: []` wrote the
+  authors as the maintainers; it now writes no `maintainers` in
+  `pyproject.toml`, and PyPI shows the authors. `zensical.toml`'s
+  `site_author` and `copyright` named the first author; two new questions,
+  `copyright_holder` (the first author by default) and `copyright_years`
+  (none by default), give them: `&copy; 2018-2026 Romain Koszul Laboratory`.
+- **Comments are wrapped once the answers are in.** The headers of `ci.yml`
+  and `docs.yml`, `dependabot.yml`'s paragraph on its pull requests and
+  `pyproject.toml`'s `python_cap_reason` were wrapped before the answers
+  went in, and ran to 120 columns with a long URL or answer: they are
+  wrapped at 79. A new repository's `AGENTS.md` gives the description a
+  paragraph of its own, and its layout block lines up whatever the
+  package's path.
+- **The image.** On the distribution's Python (a CUDA base), a new
+  repository's Dockerfile installs `python3-dev`, `gcc` and `g++` when the
+  package has a GPU or compiled dependencies: pip needs them to build a
+  dependency that ships only an sdist (pycuda). Its `FROM` names the base,
+  which Dependabot updates. With `image_variants`, the base is
+  `FROM ${BASE}`, which Dependabot does not read: the Dockerfile says that
+  the bases are bumped by hand, and `dependabot.yml` drops its docker
+  entry, which updated nothing (instaGRAAL).
+- **A new repository's formats page follows CONVENTIONS.md § 11 and § 12.**
+  It said that every command writes a log file, which § 11 leaves to a
+  pipeline, and named `<command> report` in a repository of console
+  scripts, whose report command is `<command>-report`.
+- **`tests/test_docs.py` reads more of `docs/cli.md`, and fits in 79
+  columns.** It left `-V` out of every command as if it were `--version`
+  (chromosight's `-V` is `--tsvd`): it leaves out `--help` and `--version`,
+  with the short forms that the command line gives them. A cell's `\|` is a
+  `|` within the cell, and an option's choices (`{auto,raw}`) and
+  metavariable (`DIR`, `[N]`, `<file>`) are not options. It is formatted at
+  every line length from 79 (chromosight's) to 130. It passes in the six
+  repositories as they are.
+- **The whitespace hooks leave the test data alone** (`whitespace_exclude`).
+  `trailing-whitespace` and `end-of-file-fixer` rewrote committed files kept
+  byte for byte, whose lines may end with a tab or a space (chromosight's
+  kernels and notebooks, tinymapper's `tests/report/run/`). A new question,
+  a regular expression of paths, says what they leave alone: the test
+  data's folder by default.
+- **The release's smoke test runs every console script's `--help`**, after
+  the main command's `--version`, as instaGRAAL's own did, not the main
+  command's alone.
+- **The report kit declares every column, and keeps text as text.**
+  `write_mqc` declared only the columns the sample had values in, and
+  MultiQC takes the columns of an id from one of its files, so a run without
+  a value hid that column for every run beside it (tinymapper declared them
+  all again after writing). Every column is declared now, and a missing
+  value leaves only the sample's row. And it turned every value into a
+  number, so a text column, such as a run's mode, failed: text stays text.
+- **The template's tests run on the repositories' own answers.** Those of
+  chromosight, tinymapper and instaGRAAL differed from the repositories'
+  (`entry_point`, `line_length`, `license`, `cli`, `authors`, `status`,
+  `paper`, `maintainers`). Each is the repository's `.copier-answers.yml`
+  now, with its answers to the new questions; a sixth render answers the
+  MultiQC and conda questions, and CI's MultiQC step is run on reports that
+  the kit writes.
+
+To bring a repository to 0.3.1, run `uvx copier update --vcs-ref v0.3.1
+--defaults` with a `--data` for each new question whose default is not the
+repository's: `api_pages=modules` where the API's pages are per module;
+`copyright_holder` and `copyright_years` where the site names a laboratory
+or years; `whitespace_exclude` where more than the test data's folder is
+kept byte for byte. Add `--data version=X.Y.Z --data released=YYYY-MM-DD`,
+the repository's release and its date: bump-my-version does not write them
+in `.copier-answers.yml`, and an older version there leaves a conflict in
+`pyproject.toml` wherever the template changes a line beside it. The update
+changes `pyproject.toml`, `.pre-commit-config.yaml`, `zensical.toml`, the
+workflows, `dependabot.yml` and `tests/test_docs.py`, adds
+`dependency-review.yml` and, from 0.2.2, brings 0.3.0's release candidates.
+A repository resolves a conflict where its own lines sit beside the
+template's changes (its `site_description`, its own exclusions). The files
+it owns once written (`AGENTS.md`, the Dockerfile, the docs' pages) take
+nothing: copy by hand what is wanted. The report kit's fix comes with
+`npx github:js2264/chromokit#v0.3.1 sync`.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

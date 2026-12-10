@@ -151,7 +151,9 @@ authors:
 
 maintainers:
   type: yaml
-  help: The maintainers, as the authors
+  help: >-
+    The maintainers, as the authors; empty for none, and pyproject.toml then
+    names none (PyPI shows the authors)
   default: "[]"
 
 keywords:
@@ -190,8 +192,23 @@ default_branch:
 docs_url:
   type: str
   help: Where the documentation is published, ending in /
-  default: "https://[= owner | lower =].github.io/[= repository | lower =]/"
+  # GitHub Pages serves a repository's site under its name as it is written:
+  # /instaGRAAL/, not /instagraal/, which is a 404.
+  default: "https://[= owner | lower =].github.io/[= repository =]/"
   validator: "[% if not docs_url.endswith('/') %]End it with /[% endif %]"
+
+copyright_holder:
+  type: str
+  help: >-
+    Who holds the copyright, which every page of the site names (zensical.toml's
+    copyright and site_author): the first author, or a laboratory (Romain Koszul
+    Laboratory)
+  default: "[= authors[0].name if authors else owner =]"
+
+copyright_years:
+  type: str
+  help: The years of the site's copyright line, before its holder (2018-2026); empty for none
+  default: ""
 
 doi:
   type: str
@@ -213,6 +230,18 @@ formats_page:
     an existing page keeps, and so its URL (metacooler's format.md)
   default: formats.md
   validator: "[% if not (formats_page | regex_search('^[a-z0-9][a-z0-9_-]*\\.md$')) %]A page of docs/: name.md[% endif %]"
+
+api_pages:
+  type: str
+  help: >-
+    The Python API's pages in docs/api/: package, one page for the package,
+    docs/api/<package>.md, which the template writes once; modules, a page
+    per module, which the repository writes and lists in zensical.toml's nav,
+    and the template writes none (metaTOR, instaGRAAL)
+  choices:
+    "package: one page, docs/api/<package>.md": package
+    "modules: a page per module, the repository's own": modules
+  default: package
 
 bioconda:
   type: bool
@@ -267,6 +296,15 @@ test_data:
   help: The test data's folder, whose name stays (tests/data, test_data, tests_data)
   default: tests/data
 
+whitespace_exclude:
+  type: str
+  help: >-
+    What pre-commit's whitespace hooks (trailing-whitespace, end-of-file-fixer)
+    leave as it is, as a regular expression of paths: files kept byte for byte,
+    whose lines may end with a tab or a space, such as the test data
+    (chromosight's ^(data_test|docs/notebooks|src/chromosight/kernels)/)
+  default: "^[= test_data =]/"
+
 sdist_test_data:
   type: bool
   help: The sdist ships the test data (CONVENTIONS.md § 2); false when it is too large, with the reason
@@ -296,6 +334,30 @@ install_run:
     needed); empty for none
   default: ""
 
+multiqc_run:
+  type: str
+  multiline: true
+  help: >-
+    CI's MultiQC step (CONVENTIONS.md § 12), on the newest Python, on Linux:
+    bash, from the repository's root, that writes the reports of runs of the
+    test data under "$REPORTS", where `cli <command> ARGS` runs a command of
+    the locked environment; MultiQC then reads them. Empty for no step
+  default: ""
+
+multiqc_samples:
+  type: yaml
+  help: >-
+    The samples of those reports: MultiQC's General Statistics must give each
+    a row, in which a column of the report's own is filled
+  default: "[]"
+  when: "[= multiqc_run | trim != '' =]"
+  validator: >-
+    [% if multiqc_samples is string or multiqc_samples is not iterable or not multiqc_samples %]
+    A list of the samples' names
+    [% else %][% for sample in multiqc_samples if not (sample | string | regex_search('^[A-Za-z0-9][A-Za-z0-9._-]*$')) %]
+    [= sample =]: a sample's name is letters, digits, ., _ and -
+    [% endfor %][% endif %]
+
 install_source_builds:
   type: yaml
   help: >-
@@ -312,6 +374,25 @@ test_apt:
     install on Linux (hicstuff: bowtie2 bwa minimap2 samtools tabix); empty
     for none. A test that needs a program that is missing skips.
   default: ""
+
+conda_env:
+  type: str
+  help: >-
+    The conda environment of the programs that pip cannot install, with
+    Python and pip, which the integration job of CI creates with micromamba
+    (env/conda-lock.yml, or an environment.yml); empty for no such job
+  default: ""
+
+conda_run:
+  type: str
+  multiline: true
+  help: >-
+    What the integration job runs, from the repository's root, once the
+    checkout is installed in that environment: bash, where `in_env COMMAND
+    ARGS` runs a command in it (in_env bash tests/build_indexes.sh 4, then in_env
+    python -m pytest tests/test_integration.py --no-cov)
+  default: "in_env python -m pytest --no-cov"
+  when: "[= conda_env != '' =]"
 
 compiled_dependencies:
   type: bool
@@ -411,3 +492,10 @@ python_next:
   type: str
   when: false
   default: "3.15"
+
+# docs/api/<package>.md is written only for a single page of the API: a
+# repository whose pages are per module would get it again with every update.
+api_package:
+  type: bool
+  when: false
+  default: "[= api_pages == 'package' =]"

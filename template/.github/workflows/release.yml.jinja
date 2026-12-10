@@ -96,13 +96,24 @@ jobs:
         run: tar -tzf dist/*.tar.gz | grep -q '/[= test_data =]/'
 [% endif %]
 
+      # [= command =] --version, and every console script of the wheel --help.
       - name: The wheel, installed in a clean environment, runs
         run: |
-          uv venv --python [= python_newest =] "$RUNNER_TEMP/smoke"
-          uv pip install --python "$RUNNER_TEMP/smoke/bin/python" dist/*.whl
+          smoke="$RUNNER_TEMP/smoke"
+          uv venv --python [= python_newest =] "$smoke"
+          uv pip install --python "$smoke/bin/python" dist/*.whl
           cd "$RUNNER_TEMP"
-          "$RUNNER_TEMP/smoke/bin/[= command =]" --version
-          "$RUNNER_TEMP/smoke/bin/[= command =]" --help
+          "$smoke/bin/[= command =]" --version
+          "$smoke/bin/python" - > scripts.txt <<'PYTHON'
+          from importlib.metadata import distribution
+          for entry in distribution("[= distribution =]").entry_points:
+              if entry.group == "console_scripts":
+                  print(entry.name)
+          PYTHON
+          while read -r script; do
+            echo "$script --help"
+            "$smoke/bin/$script" --help > /dev/null
+          done < scripts.txt
 
       - uses: actions/upload-artifact@v7
         with:

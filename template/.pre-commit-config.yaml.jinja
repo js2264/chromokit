@@ -1,11 +1,25 @@
-# CONVENTIONS.md § 5. ruff is the ruff of uv.lock: its hooks run it with `uv run --locked`, so a
-# Dependabot bump of it needs no second edit here.
+# CONVENTIONS.md § 5. ruff is the ruff of uv.lock: its hooks run it with
+# `uv run --locked`, so a Dependabot bump of it needs no second edit here.
+[% if whitespace_exclude %]
+[% set note %]
+The whitespace hooks leave alone what is kept byte for byte, whose lines may
+end with a tab or a space: [= whitespace_exclude =].
+[% endset %]
+# [= note | trim | replace('\n', ' ') | wordwrap(77, break_long_words=false, wrapstring='\n# ', break_on_hyphens=false) =]
+[% set exclude = whitespace_exclude if (whitespace_exclude | regex_search('^[\\w^(./\\\\][^\\s#:]*$')) else (whitespace_exclude | tojson) %]
+[% endif %]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+[% if whitespace_exclude %]
+        exclude: [= exclude =]
+[% endif %]
       - id: end-of-file-fixer
+[% if whitespace_exclude %]
+        exclude: [= exclude =]
+[% endif %]
       - id: check-yaml
       - id: check-toml
       - id: check-json

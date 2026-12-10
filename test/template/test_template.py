@@ -3,10 +3,15 @@
     uv run --no-project --with pytest --with pyyaml pytest test/template
 
 - **Rendered** with the answers of each Python repository of the project
-  (test/fixtures/template/answers): actionlint and zizmor pass on the
-  workflows, every TOML and YAML file parses, CITATION.cff validates, the
-  rendered tests/test_docs.py passes ruff at the repository's line length,
-  and nothing of the template's own syntax is left.
+  (test/fixtures/template/answers, each the repository's own), and once more
+  with the optional jobs (CI's MultiQC step, an integration job in a conda
+  environment): actionlint and zizmor pass on the workflows, every TOML and
+  YAML file parses, CITATION.cff validates, the rendered tests/test_docs.py
+  passes ruff at the repository's line length (and stays formatted at every
+  length from 79 to 130), nothing of the template's own syntax is left, and
+  Dependabot keeps the floors. The auto-merge step runs against the rules
+  API's answers: it merges only where a ruleset requires checks. The MultiQC
+  step runs on the report kit's files, and fails on a sample without a row.
 - **Applied** to three sample packages (test/fixtures/template/samples) as a
   repository applies it: the template, chromokit's docs and report kits, the
   package's own dependencies; then what its CI runs: `uv lock`, the tests,
@@ -21,10 +26,12 @@ chromokit's command line. The template is rendered from the working tree
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -49,6 +56,17 @@ TWINE = "twine==7.0.0"
 RULES = ["--select", "E,W,F,I,B,UP,SIM,RUF", "--ignore", "E501"]
 #: Each sample's own dependencies, which a repository writes itself.
 DEPENDENCIES = {"click": ["click>=8.1"], "scripts": ["click>=8.1"], "docopt": ["docopt-ng>=0.9"]}
+MULTIQC = "multiqc==1.35"  # the version CONVENTIONS.md § 12 checks against
+#: The optional jobs, which no repository's answers have yet, rendered on
+#: hicstuff's answers: CI's MultiQC step, and an integration job in a conda
+#: environment.
+OPTIONAL = {
+    "multiqc_run": 'cp "$RUNS"/*.report_mqc.yaml "$REPORTS"/\n',
+    "multiqc_samples": ["S1", "S2"],
+    "conda_env": "env/conda-lock.yml",
+    "conda_run": "in_env bash tests/build_indexes.sh 4\nin_env python -m pytest tests/test_integration.py --no-cov\n",
+}
+RENDERS = [*(path.stem for path in ANSWERS), "hicstuff-optional"]
 
 pytestmark = pytest.mark.skipif(
     shutil.which("uv") is None or shutil.which("node") is None, reason="needs uv and node"
@@ -74,6 +92,12 @@ def render(answers, dest, *extra):
     uvx(COPIER, "copy", "--quiet", "--vcs-ref", "HEAD", "--defaults", "--data-file", answers, *extra, ROOT, dest)
 
 
+def data(answers):
+    """copier's --data for answers: text as it is, the rest as YAML reads it."""
+    pairs = [(key, value if isinstance(value, str) else json.dumps(value)) for key, value in answers.items()]
+    return [arg for key, value in pairs for arg in ("--data", f"{key}={value}")]
+
+
 # ---------------------------------------------------------------------------
 # Rendered with each repository's answers
 # ---------------------------------------------------------------------------
@@ -86,12 +110,18 @@ def renders(tmp_path_factory):
         dest = out / answers.stem
         render(answers, dest)
         run("git", "init", "-q", dest)
+    dest = out / "hicstuff-optional"
+    render(FIXTURES / "answers" / "hicstuff.yml", dest, *data(OPTIONAL))
+    run("git", "init", "-q", dest)
     return out
 
 
-@pytest.fixture(params=[path.stem for path in ANSWERS])
+@pytest.fixture(params=RENDERS)
 def rendered(request, renders):
-    answers = yaml.safe_load((FIXTURES / "answers" / f"{request.param}.yml").read_text())
+    name = request.param.removesuffix("-optional")
+    answers = yaml.safe_load((FIXTURES / "answers" / f"{name}.yml").read_text())
+    if request.param.endswith("-optional"):
+        answers.update(OPTIONAL)
     return renders / request.param, answers
 
 
@@ -117,10 +147,12 @@ def test_what_is_written(rendered):
         ".github/zizmor.yml", ".github/workflows/ci.yml", ".github/workflows/changelog.yml",
         ".github/workflows/docs.yml", ".github/workflows/release.yml",
         ".github/workflows/dependabot-automerge.yml", ".github/workflows/retry-jobs-without-runner.yml",
-        "tests/test_docs.py", "docs/index.md", "docs/cli.md", "docs/changelog.md",
-        f"docs/api/{answers['package']}.md",
+        ".github/workflows/dependency-review.yml", "tests/test_docs.py", "docs/index.md", "docs/cli.md", "docs/changelog.md",
     ]:  # fmt: skip
         assert name in files, name
+    # The API's one page, written once; none where the repository writes a
+    # page per module, which an update would otherwise write again.
+    assert (f"docs/api/{answers['package']}.md" in files) == (answers["api_pages"] == "package")
     assert ("Dockerfile" in files) == answers["image"] == (".dockerignore" in files)
     assert not [name for name in files if "CLAUDE" in name]
     # The formats page under the name the answers give it, in the nav too.
@@ -218,12 +250,138 @@ def test_the_files_parse(rendered):
         assert all("prerelease == 'false'" in tag for tag in tags if "value=latest" in tag), tags
     ci = yaml.safe_load((path / ".github" / "workflows" / "ci.yml").read_text())
     assert "workflow_call" not in (ci.get("on") or ci.get(True))
+    test_steps = [step.get("name") for step in ci["jobs"]["test"]["steps"]]
+    assert ("The reports, through MultiQC" in test_steps) == bool(answers.get("multiqc_run"))
+    assert ("integration" in ci["jobs"]) == bool(answers.get("conda_env"))
+    # The whitespace hooks leave alone what the answers keep byte for byte.
+    hooks = {hook["id"]: hook for repo in pre_commit["repos"] for hook in repo["hooks"]}
+    for hook in ("trailing-whitespace", "end-of-file-fixer"):
+        assert hooks[hook].get("exclude", "") == answers["whitespace_exclude"], hook
+    # Maintainers only where the answers name some: none is not the authors.
+    assert ("maintainers" in project) == bool(answers["maintainers"])
+    years = f"{answers['copyright_years']} " if answers["copyright_years"] else ""
+    assert zensical["project"]["site_author"] == answers["copyright_holder"]
+    assert zensical["project"]["copyright"] == f"&copy; {years}{answers['copyright_holder']}"
+
+
+def _kit():
+    """The report kit, as dist/report holds it: it writes the reports' MultiQC
+    files that CI's MultiQC step reads."""
+    import importlib.util
+
+    name = "chromokit_report_for_template_tests"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, ROOT / "dist" / "report" / "__init__.py")
+        kit = importlib.util.module_from_spec(spec)
+        # Its dataclasses look their module up while they are made.
+        sys.modules[name] = kit
+        # dist/ holds what the build writes, and no __pycache__.
+        writes_bytecode = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec.loader.exec_module(kit)
+        finally:
+            sys.dont_write_bytecode = writes_bytecode
+    return sys.modules[name]
+
+
+def test_the_multiqc_step(renders, tmp_path):
+    """CI's MultiQC step, as Actions runs it: MultiQC reads the reports that
+    multiqc_run writes, the report kit's, and the step fails on a sample whose
+    row holds none of the tool's columns, such as another tool's alone."""
+    path = renders / "hicstuff-optional"
+    steps = _steps(path, "ci.yml", "test")
+    script = steps["The reports, through MultiQC"]["run"]
+    kit = _kit()
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    hicstuff = kit.Tool(name="hicstuff", version="4.1.0", format_version=1, columns=[("pairs", "pairs", {"title": "Pairs"})])
+    other = kit.Tool(name="other", version="1.0.0", format_version=1, columns=[("reads", "reads", {"title": "Reads"})])
+    for name, tool, section in (("S1", hicstuff, "pairs"), ("S2", hicstuff, "pairs"), ("S3", other, "reads")):
+        values = {"pairs": 1000} if section == "pairs" else {"reads": 2000}
+        report = kit.Report(sections={"report": kit.report_section(tool, name), section: values})
+        kit.write_mqc(report, runs / f"{name}.{tool.id}.report_mqc.yaml", tool)
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path / "runner"), "RUNS": str(runs)}
+    passed = run("bash", "-e", "-c", script, env=env, check=False)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    assert "for sample in S1 S2; do" in script
+    shutil.rmtree(tmp_path / "runner")
+    failing = script.replace("for sample in S1 S2; do", "for sample in S1 S2 S3; do")
+    failed = run("bash", "-e", "-c", failing, env=env, check=False)
+    assert failed.returncode == 1, failed.stdout + failed.stderr
+    assert "have no row for S3 with hicstuff's columns" in failed.stdout
+
+
+def test_dependabot_keeps_the_floors(rendered):
+    """uv's updates move uv.lock and leave the floors of pyproject.toml, which
+    the default strategy raises whenever the project's description differs
+    from its summary on PyPI (CONVENTIONS.md § 7)."""
+    path, _ = rendered
+    dependabot = yaml.safe_load((path / ".github" / "dependabot.yml").read_text())
+    uv = next(update for update in dependabot["updates"] if update["package-ecosystem"] == "uv")
+    assert uv["versioning-strategy"] == "increase-if-necessary"
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, which stands in for gh's --jq")
+def test_dependabot_merges_itself_only_under_a_ruleset(tmp_path):
+    """gh merges at once a pull request that nothing blocks, --auto or not, so
+    uv's grouped pull request merges itself only where a ruleset requires
+    checks on its base branch; a failed call to the API merges nothing. The
+    step runs as Actions runs it, with a gh that answers as GitHub's rules API
+    (GET /repos/{owner}/{repo}/rules/branches/{branch}) does."""
+    workflow = ROOT / "template" / ".github" / "workflows" / "dependabot-automerge.yml"
+    script = yaml.safe_load(workflow.read_text())["jobs"]["enable-automerge"]["steps"][-1]["run"]
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\nif [ "$1" = api ]; then jq "$4" "$RULES"; fi\n')
+    gh.chmod(0o755)
+    checks = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "Lint"}]}}
+    answers = {
+        "a ruleset with required checks": [{"type": "deletion"}, checks, {"type": "non_fast_forward"}],
+        "a ruleset without": [{"type": "deletion"}, {"type": "non_fast_forward"}],
+        "no ruleset": [],
+        "an error of the API": None,
+    }
+    for case, rules in answers.items():
+        answer = tmp_path / f"{case}.json"
+        if rules is not None:
+            answer.write_text(json.dumps(rules))
+        calls = tmp_path / f"{case}.calls"
+        env = {
+            **os.environ,
+            "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+            "CALLS": str(calls),
+            "RULES": str(answer),
+            "REPO": "owner/repository",
+            "BASE": "main",
+            "PR_URL": "https://github.com/owner/repository/pull/1",
+        }
+        result = run("bash", "-eo", "pipefail", "-c", script, env=env, check=False)
+        merged = "pr merge --auto --squash https://github.com/owner/repository/pull/1" in calls.read_text()
+        assert merged == (case == "a ruleset with required checks"), (case, result.stdout, result.stderr)
+        assert (result.returncode == 0) == (rules is not None), (case, result.stdout, result.stderr)
 
 
 def test_the_citation_validates(rendered):
     path, _ = rendered
     result = uvx(CFFCONVERT, "--validate", "-i", path / "CITATION.cff", check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_defaults_follow_the_answers(tmp_path):
+    """Without an answer of their own: the site's URL keeps the repository's
+    name as it is written (GitHub Pages serves /tinyMapper/, and /tinymapper/
+    is a 404), and its copyright holder is the first author."""
+    answers = yaml.safe_load((FIXTURES / "answers" / "tinymapper.yml").read_text())
+    for key in ("docs_url", "copyright_holder", "copyright_years"):
+        del answers[key]
+    file = tmp_path / "answers.yml"
+    file.write_text(yaml.safe_dump(answers))
+    render(file, tmp_path / "repository")
+    zensical = tomllib.loads((tmp_path / "repository" / "zensical.toml").read_text())["project"]
+    assert zensical["site_url"] == "https://js2264.github.io/tinyMapper/"
+    assert zensical["site_author"] == answers["authors"][0]["name"]
+    assert zensical["copyright"] == f"&copy; {answers['authors'][0]['name']}"
 
 
 def test_the_docs_test_passes_ruff(rendered):
@@ -243,6 +401,27 @@ def test_the_docs_test_passes_ruff(rendered):
     assert lint.returncode == 0, lint.stdout + lint.stderr
     form = uvx(RUFF, "format", "--no-cache", "--check", "--diff", "tests/test_docs.py", cwd=path, check=False)
     assert form.returncode == 0, form.stdout + form.stderr
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [FIXTURES / "answers" / "hicstuff.yml", FIXTURES / "answers" / "instagraal.yml", FIXTURES / "samples" / "docopt" / "answers.yml"],
+    ids=["click", "scripts", "docopt"],
+)
+def test_the_docs_test_is_formatted_at_every_line_length(answers, tmp_path):
+    """ruff formats tests/test_docs.py as the template writes it at every line
+    length a repository has, from 79 (chromosight) to 130 (metaTOR): short
+    statements, and no construct it would join. Otherwise every update would
+    meet a reformatted file."""
+    render(answers, tmp_path / "repository")
+    path = tmp_path / "repository" / "tests" / "test_docs.py"
+    ruff = uvx("--from", RUFF, "python", "-c", "from ruff.__main__ import find_ruff_bin; print(find_ruff_bin())").stdout.strip()
+    formatted = []
+    for length in range(79, 131):
+        result = run(ruff, "format", "--isolated", "--line-length", length, "--check", path, check=False)
+        if result.returncode != 0:
+            formatted.append(length)
+    assert not formatted, f"ruff reformats {path.name} at line lengths {formatted}"
 
 
 def test_an_update_keeps_what_the_repository_owns(tmp_path):
@@ -484,6 +663,13 @@ def test_the_release_builds_and_checks(sample, tmp_path):
         env = {**os.environ, "VERSION": version, "PRERELEASE": prerelease}
         return run("bash", "-e", "-c", steps["The changelog's section for it"]["run"], cwd=project, env=env, check=False)
 
+    # The wheel, in a clean environment: the main command's --version, and
+    # every console script's --help.
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    smoke = run("bash", "-e", "-c", steps["The wheel, installed in a clean environment, runs"]["run"], cwd=tmp_path, env={**os.environ, "RUNNER_TEMP": str(runner)})
+    scripts = tomllib.loads((project / "pyproject.toml").read_text())["project"]["scripts"]
+    assert all(f"{script} --help" in smoke.stdout for script in scripts), smoke.stdout
     try:
         changelog.write_text(before.replace("## Unreleased\n", "## Unreleased\n\n## [9.9.9] - 2026-11-26\n\n### Added\n\n- A thing.\n"))
         assert section("9.9.9", "false").returncode == 0

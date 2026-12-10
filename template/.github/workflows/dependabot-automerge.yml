@@ -1,10 +1,11 @@
 name: Dependabot auto-merge
 
 # Turns on GitHub's auto-merge for Dependabot's grouped pull request of uv's
-# minor and patch updates (CONVENTIONS.md § 7). It never merges by itself:
-# GitHub merges the pull request once every required check of the default
-# branch's ruleset has passed. Without auto-merge or a ruleset, `gh pr merge
-# --auto` fails and this workflow goes red, so nothing is merged untested.
+# minor and patch updates (CONVENTIONS.md § 7), and only where a ruleset
+# requires checks on the branch it merges into: GitHub then merges it once
+# those checks pass. `gh pr merge --auto` merges at once a pull request that
+# nothing blocks, before CI has run, so without such a ruleset the pull
+# request waits for a review.
 
 on: pull_request
 
@@ -28,12 +29,23 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Auto-merge for uv's minor and patch group
+      - name: Auto-merge for uv's minor and patch group, under a ruleset's checks
         if: >-
           steps.metadata.outputs.package-ecosystem == 'uv' &&
           steps.metadata.outputs.dependency-group == 'uv-minor-and-patch' &&
           steps.metadata.outputs.update-type != 'version-update:semver-major'
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          # The active rules on the base branch, from the repository's rulesets
+          # and the organisation's. A failed call stops here, merging nothing.
+          required=$(gh api "repos/$REPO/rules/branches/$BASE" \
+            --jq '[.[] | select(.type == "required_status_checks")] | length')
+          if [ "$required" -eq 0 ]; then
+            echo "::notice::No ruleset requires checks on $BASE: this pull request waits for a review."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
         env:
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

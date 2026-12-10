@@ -81,7 +81,7 @@ node bin/chromokit.mjs init <target> <dir>   # try a starter
   `[% … %]` and `[# … #]`; `trim_blocks` eats the newline after a tag, so a
   tag that ends a line of text is written `+%]`. Files a repository owns once
   written are `_skip_if_exists`, and there are no `_tasks`. A rendered
-  `tests/test_docs.py` must stay formatted at every line length from 88 to
+  `tests/test_docs.py` must stay formatted at every line length from 79 to
   130: short statements, no construct ruff would join. `npm run
   test:template` renders the six repositories' answers and applies the
   template to the samples in `test/fixtures/template/samples/`.

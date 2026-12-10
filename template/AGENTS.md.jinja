@@ -5,9 +5,14 @@ The instructions for coding agents, here and nowhere else (CONVENTIONS.md
 would switch Claude Code off reading it; a personal one holding the line
 `@AGENTS.md` is ignored by git.
 
-[= description =] Read [README.md](README.md) and the
-[documentation]([= docs_url =]) first; the project's conventions are
+[= description | wordwrap(79, break_long_words=false, break_on_hyphens=false) =]
+
+[% set reading %]
+Read [README.md](README.md) and the [documentation]([= docs_url =]) first; the
+project's conventions are
 [koszullab/.github's CONVENTIONS.md](https://github.com/koszullab/.github/blob/main/CONVENTIONS.md).
+[% endset %]
+[= reading | trim | replace('\n', ' ') | wordwrap(79, break_long_words=false, break_on_hyphens=false) =]
 
 ## Commands
 
@@ -23,11 +28,13 @@ uv run bump-my-version bump minor               # a release (docs/contributing.m
 
 ## Layout
 
+[# One column for the paths, as wide as the longest and two spaces. #]
+[% set width = [(source ~ '/_report/') | length + 2, 29] | max %]
 ```text
-[= source =]/                the package
-[= source =]/_report/        chromokit's report kit: never edited (chromokit sync replaces it)
-tests/                       pytest; [= test_data =]/ holds the test data
-docs/                        the site's pages; docs/cli.md is the command line's reference
+[= '%-*s' | format(width, source ~ '/') =]the package
+[= '%-*s' | format(width, source ~ '/_report/') =]chromokit's report kit: never edited (chromokit sync replaces it)
+[= '%-*s' | format(width, 'tests/') =]pytest; [= test_data =]/ holds the test data
+[= '%-*s' | format(width, 'docs/') =]the site's pages; docs/cli.md is the command line's reference
 ```
 
 ## Rules

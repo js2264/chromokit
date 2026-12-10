@@ -1,12 +1,16 @@
+[# CONVENTIONS.md § 12: a group's report command is `<tool> report`; beside
+   console scripts, `<tool>-report`. #]
+[% set report_command = command ~ ('-report' if cli == 'scripts' else ' report') %]
 # File formats
 
 What [= project_name =] reads and writes.
 
 ## The report of a run
 
-`[= command =] report` writes the report of one run, for one sample, in the
+`[= report_command =]` writes the report of one run, for one sample, in the
 output directory (CONVENTIONS.md § 12): `<sample>.report.txt`,
-`<sample>.report_mqc.yaml` and `<sample>.report.html`.
+`<sample>.report_mqc.yaml` and `<sample>.report.html`. A pipeline writes it at
+its end.
 
 ### `<sample>.report.txt` { #reporttxt }
 
@@ -30,5 +34,8 @@ from its CDN: offline, it keeps its numbers and tables.
 
 ## Logs
 
-Each command that writes outputs writes its log beside them,
-`<sample>.[= distribution | lower =]_<YYYYMMDDHHMMSS>.log`.
+Only a pipeline, a command that runs every step of an analysis as one run,
+writes a log file (CONVENTIONS.md § 11): beside its outputs,
+`<sample>.[= distribution | lower =]_<YYYYMMDDHHMMSS>.log`, timed when it
+started, which its steps log into. The other commands write no log file: they
+log to stderr.

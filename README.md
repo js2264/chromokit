@@ -134,8 +134,9 @@ template, in [template/](template/), named by [copier.yml](copier.yml), and
 versioned by chromokit's tags. It holds what [the conventions](https://github.com/koszullab/.github/blob/main/CONVENTIONS.md)
 make the same everywhere: the `pyproject.toml` blocks and the tools'
 configuration, pre-commit, `.editorconfig`, `.gitattributes`, the workflows
-(CI, the changelog check, the docs, the release, Dependabot's), the docs'
-skeleton and `tests/test_docs.py`, `CITATION.cff` and `AGENTS.md`.
+(CI, the changelog check, the docs, the release, Dependabot's, the dependency
+review), the docs' skeleton and `tests/test_docs.py`, `CITATION.cff` and
+`AGENTS.md`.
 
 ```bash
 uvx copier copy --vcs-ref v0.2.0 gh:js2264/chromokit .     # once, answering its questions
@@ -144,10 +145,14 @@ uvx copier update                                          # a newer tag, merged
 
 - **Its questions:** the distribution, its import package and command; the
   owner and the default branch; the docstring style and the line length; the
-  image and its base; compiled dependencies (the `wheels` job); nothing
-  needed outside PyPI (an empty `PATH` in the `install` job), and the
-  programs the tests run otherwise; a GPU. The
-  answers go in `.copier-answers.yml`, which the repository commits.
+  site's copyright holder and years, and the API's pages (one for the
+  package, or the repository's own, one per module); the image and its base;
+  compiled dependencies (the `wheels` job); nothing needed outside PyPI (an
+  empty `PATH` in the `install` job), and the programs the tests run
+  otherwise; a GPU; what the whitespace hooks leave alone (the test data);
+  and, if wanted, CI's MultiQC step and an integration job in a conda
+  environment. The answers go in `.copier-answers.yml`, which the repository
+  commits.
 - **Written once:** README, `AGENTS.md`, `CITATION.cff`, the docs' pages and
   the Dockerfile become the repository's (`_skip_if_exists`). The other files
   are the template's, and `copier update` merges its changes into the
@@ -160,8 +165,11 @@ uvx copier update                                          # a newer tag, merged
 
 [test/template](test/template) renders it with the answers of metacooler,
 hicstuff, metaTOR, instaGRAAL, chromosight and tinymapper
-([answers](test/fixtures/template/answers)) and checks the result (actionlint,
-zizmor, the files parsed, the citation validated); then applies it to three
+([answers](test/fixtures/template/answers): each one's `.copier-answers.yml`,
+and its answers to the questions added since) and checks the result
+(actionlint, zizmor, the files parsed, the citation validated, the generated
+`tests/test_docs.py` formatted at every line length from 79 to 130, the
+MultiQC step run on reports that the kit writes); then applies it to three
 sample packages, a click group, console scripts and a docopt command line,
 and runs what their CI would: `uv lock`, the tests, ruff, ty, pre-commit, the
 docs' build, bump-my-version (a release, and a release candidate then its
