@@ -6,7 +6,9 @@
   (test/fixtures/template/answers): actionlint and zizmor pass on the
   workflows, every TOML and YAML file parses, CITATION.cff validates, the
   rendered tests/test_docs.py passes ruff at the repository's line length,
-  and nothing of the template's own syntax is left.
+  nothing of the template's own syntax is left, and Dependabot keeps the
+  floors. The auto-merge step runs against the rules API's answers: it merges
+  only where a ruleset requires checks.
 - **Applied** to three sample packages (test/fixtures/template/samples) as a
   repository applies it: the template, chromokit's docs and report kits, the
   package's own dependencies; then what its CI runs: `uv lock`, the tests,
@@ -21,6 +23,7 @@ chromokit's command line. The template is rendered from the working tree
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -218,6 +221,56 @@ def test_the_files_parse(rendered):
         assert all("prerelease == 'false'" in tag for tag in tags if "value=latest" in tag), tags
     ci = yaml.safe_load((path / ".github" / "workflows" / "ci.yml").read_text())
     assert "workflow_call" not in (ci.get("on") or ci.get(True))
+
+
+def test_dependabot_keeps_the_floors(rendered):
+    """uv's updates move uv.lock and leave the floors of pyproject.toml, which
+    the default strategy raises whenever the project's description differs
+    from its summary on PyPI (CONVENTIONS.md § 7)."""
+    path, _ = rendered
+    dependabot = yaml.safe_load((path / ".github" / "dependabot.yml").read_text())
+    uv = next(update for update in dependabot["updates"] if update["package-ecosystem"] == "uv")
+    assert uv["versioning-strategy"] == "increase-if-necessary"
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, which stands in for gh's --jq")
+def test_dependabot_merges_itself_only_under_a_ruleset(tmp_path):
+    """gh merges at once a pull request that nothing blocks, --auto or not, so
+    uv's grouped pull request merges itself only where a ruleset requires
+    checks on its base branch; a failed call to the API merges nothing. The
+    step runs as Actions runs it, with a gh that answers as GitHub's rules API
+    (GET /repos/{owner}/{repo}/rules/branches/{branch}) does."""
+    workflow = ROOT / "template" / ".github" / "workflows" / "dependabot-automerge.yml"
+    script = yaml.safe_load(workflow.read_text())["jobs"]["enable-automerge"]["steps"][-1]["run"]
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\nif [ "$1" = api ]; then jq "$4" "$RULES"; fi\n')
+    gh.chmod(0o755)
+    checks = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "Lint"}]}}
+    answers = {
+        "a ruleset with required checks": [{"type": "deletion"}, checks, {"type": "non_fast_forward"}],
+        "a ruleset without": [{"type": "deletion"}, {"type": "non_fast_forward"}],
+        "no ruleset": [],
+        "an error of the API": None,
+    }
+    for case, rules in answers.items():
+        answer = tmp_path / f"{case}.json"
+        if rules is not None:
+            answer.write_text(json.dumps(rules))
+        calls = tmp_path / f"{case}.calls"
+        env = {
+            **os.environ,
+            "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+            "CALLS": str(calls),
+            "RULES": str(answer),
+            "REPO": "owner/repository",
+            "BASE": "main",
+            "PR_URL": "https://github.com/owner/repository/pull/1",
+        }
+        result = run("bash", "-eo", "pipefail", "-c", script, env=env, check=False)
+        merged = "pr merge --auto --squash https://github.com/owner/repository/pull/1" in calls.read_text()
+        assert merged == (case == "a ruleset with required checks"), (case, result.stdout, result.stderr)
+        assert (result.returncode == 0) == (rules is not None), (case, result.stdout, result.stderr)
 
 
 def test_the_citation_validates(rendered):

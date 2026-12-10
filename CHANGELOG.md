@@ -4,6 +4,33 @@ All notable changes to chromokit. Versions follow [semver](https://semver.org):
 a changed token value is a minor release; a renamed or removed `.cx-*` class,
 token or kit file is a major one.
 
+## [0.3.1] - 2026-12-10
+
+### Fixed
+
+- **Dependabot keeps the floors.** With no `versioning-strategy`, Dependabot's
+  uv updater raises the floor of each dependency it updates to the new
+  release whenever the description in `pyproject.toml` differs from the
+  summary of the latest release on PyPI, which it takes for an application's.
+  When they match, it widens, which leaves a floor alone. That raised
+  metacooler's floors on 30 November 2026, when its description had lost a
+  prefix that 0.4.0's summary still had, and tinymapper's on 6 December.
+  `dependabot.yml` now sets `versioning-strategy: increase-if-necessary`: the
+  lock moves, and a requirement changes only when a release falls outside it.
+- **Auto-merge waits for a ruleset's checks.** `gh pr merge --auto` merges at
+  once a pull request that nothing blocks, so in a repository without a
+  ruleset, Dependabot's grouped pull request merged before CI ran
+  (tinymapper's #7, 18 seconds after it opened), and the workflow's comment
+  said the opposite. `dependabot-automerge.yml` now asks GitHub's rules API
+  whether a ruleset requires checks on the pull request's base branch, and
+  turns auto-merge on only then. Otherwise the pull request waits for a
+  review, and the job says so in a notice. The template's tests run the step
+  against the API's answers.
+
+To bring a repository to 0.3.1, run `uvx copier update --vcs-ref v0.3.1`. It
+changes `.github/dependabot.yml` and `.github/workflows/dependabot-automerge.yml`,
+and, from 0.2.2, what 0.3.0 changes.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

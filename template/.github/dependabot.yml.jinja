@@ -8,8 +8,9 @@
 # lock itself.)
 #
 # uv's minor and patch updates come grouped in one pull request, which merges
-# itself once the required checks pass (dependabot-automerge.yml). Major
-# updates come one per pull request, and the actions[% if image %] and the image's base[% endif +%]
+# itself once the checks that a ruleset requires on the default branch pass
+# (dependabot-automerge.yml); without such a ruleset, it waits for a review.
+# Major updates come one per pull request, and the actions[% if image %] and the image's base[% endif +%]
 # in a grouped one, for review.
 version: 2
 updates:
@@ -17,6 +18,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Only uv.lock moves, unless a release falls outside a requirement: the
+    # floors stay the oldest versions that work, which the bounds job tests.
+    # (The default raises the floor of every dependency it updates whenever
+    # the description in pyproject.toml differs from the summary on PyPI.)
+    versioning-strategy: "increase-if-necessary"
     open-pull-requests-limit: 5
     groups:
       uv-minor-and-patch:
