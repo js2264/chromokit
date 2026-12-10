@@ -6,6 +6,17 @@ token or kit file is a major one.
 
 ## [0.3.1] - 2026-12-10
 
+### Added
+
+- **Dependency review** (`dependency-review.yml`, CONVENTIONS.md § 19): on
+  each pull request, `actions/dependency-review-action` compares the
+  dependencies of the base and the head, as GitHub's dependency graph reads
+  `pyproject.toml` and `uv.lock`, and fails when a version that the pull
+  request adds has a known vulnerability. It needs the repository's
+  dependency graph (Settings, Advanced Security), free for a public
+  repository: without it, GitHub's API answers 403 and the check fails, so
+  turn it on before updating.
+
 ### Fixed
 
 - **Dependabot keeps the floors.** With no `versioning-strategy`, Dependabot's
@@ -29,7 +40,8 @@ token or kit file is a major one.
 
 To bring a repository to 0.3.1, run `uvx copier update --vcs-ref v0.3.1`. It
 changes `.github/dependabot.yml` and `.github/workflows/dependabot-automerge.yml`,
-and, from 0.2.2, what 0.3.0 changes.
+adds `.github/workflows/dependency-review.yml`, and, from 0.2.2, brings what
+0.3.0 changes.
 
 ## [0.3.0] - 2026-12-06
 

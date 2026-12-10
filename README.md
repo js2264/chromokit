@@ -134,8 +134,9 @@ template, in [template/](template/), named by [copier.yml](copier.yml), and
 versioned by chromokit's tags. It holds what [the conventions](https://github.com/koszullab/.github/blob/main/CONVENTIONS.md)
 make the same everywhere: the `pyproject.toml` blocks and the tools'
 configuration, pre-commit, `.editorconfig`, `.gitattributes`, the workflows
-(CI, the changelog check, the docs, the release, Dependabot's), the docs'
-skeleton and `tests/test_docs.py`, `CITATION.cff` and `AGENTS.md`.
+(CI, the changelog check, the docs, the release, Dependabot's, the dependency
+review), the docs' skeleton and `tests/test_docs.py`, `CITATION.cff` and
+`AGENTS.md`.
 
 ```bash
 uvx copier copy --vcs-ref v0.2.0 gh:js2264/chromokit .     # once, answering its questions

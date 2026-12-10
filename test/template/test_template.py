@@ -120,7 +120,7 @@ def test_what_is_written(rendered):
         ".github/zizmor.yml", ".github/workflows/ci.yml", ".github/workflows/changelog.yml",
         ".github/workflows/docs.yml", ".github/workflows/release.yml",
         ".github/workflows/dependabot-automerge.yml", ".github/workflows/retry-jobs-without-runner.yml",
-        "tests/test_docs.py", "docs/index.md", "docs/cli.md", "docs/changelog.md",
+        ".github/workflows/dependency-review.yml", "tests/test_docs.py", "docs/index.md", "docs/cli.md", "docs/changelog.md",
         f"docs/api/{answers['package']}.md",
     ]:  # fmt: skip
         assert name in files, name
