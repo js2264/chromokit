@@ -1,50 +1,57 @@
-# js2264/tinyMapper at cf09301, as MIGRATION.md's TM-1 to TM-6 leave it. Not
-# attached to the session that wrote this file: what the plan does not say
-# (the entry point) its session checks.
+# js2264/tinyMapper at f1d7781: its .copier-answers.yml (chromokit v0.2.2), and
+# the answers it gives the questions that v0.3.1 adds, from its files.
 distribution: tinymapper
 project_name: tinymapper
 package: tinymapper
 command: tinymapper
-entry_point: tinymapper.cli:main
-# tinymapper, and tinymapper-report (R-8).
+entry_point: tinymapper.cli:cli
 cli: scripts
 description: Map and process ChIP-seq, RNA-seq, ATAC-seq, MNase-seq, Hi-C and shotgun reads.
 version: 0.14.25
-# Its date on PyPI.
-released: "2026-05-19"
-version_module: ""
+released: '2026-05-19'
+version_module: ''
 src_layout: true
 license: GPL-3.0-or-later
 authors:
-  - name: Jacques Serizay
+- name: Jacques Serizay
 maintainers: []
-keywords: [chip-seq, rna-seq, atac-seq, mnase-seq, hi-c]
+keywords:
+- chip-seq
+- rna-seq
+- atac-seq
+- mnase-seq
+- hi-c
 status: 4 - Beta
 owner: js2264
 repository: tinyMapper
 default_branch: master
 docs_url: https://js2264.github.io/tinyMapper/
-formats_page: formats.md
-doi: ""
+copyright_holder: Jacques Serizay
+copyright_years: ''
+doi: ''
 paper: null
-# TM-7, later.
+formats_page: formats.md
+api_pages: package
 bioconda: false
-python_max: "3.14"
-python_dev: "3.13"
+python_max: '3.14'
+python_dev: '3.13'
 docstring_style: numpy
-line_length: 88
+line_length: 100
 ruff_version: 0.15.12
 ty_required: false
 test_data: tests
+whitespace_exclude: ^tests/report/run/
 sdist_test_data: false
-sdist_test_data_reason: tests/ holds 200 MB of genomes and their indexes
-# bwa-mem2, bowtie2, STAR, samtools, deepTools, MACS3: its test_commands job
-# runs them, in the micromamba environment of env/conda-lock.yml.
+sdist_test_data_reason: tests/ holds 74 MB of genomes and reads, and its tests run conda's programs
 pypi_only: false
-install_run: ""
+install_run: |
+  cli tinymapper-report tests/report/run --outdir "$RUNNER_TEMP/report"
+  ls "$RUNNER_TEMP/report"
+multiqc_run: ''
 install_source_builds: {}
-test_apt: ""
+test_apt: ''
+conda_env: ''
 compiled_dependencies: false
-next_python_apt: ""
+next_python_apt: ''
 gpu: false
 image: false

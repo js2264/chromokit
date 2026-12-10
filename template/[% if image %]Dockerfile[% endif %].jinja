@@ -1,13 +1,16 @@
 # The image of [= project_name =] (CONVENTIONS.md § 15), which release.yml
 # builds from the released wheel (dist/*.whl): it holds what PyPI holds, and
-# the programs pip cannot install. Dependabot updates the base.
+# the programs pip cannot install.
 [% if image_variants %]
-# Each variant's base comes from release.yml (build-args: BASE).
+# Each variant's base comes from release.yml (build-args: BASE). Dependabot
+# reads only a FROM that names its image, not an ARG: the bases, here and in
+# release.yml's matrix, are bumped by hand.
 ARG BASE=[= image_variants[0].base =]
-[% else %]
-ARG BASE=[= image_base =]
-[% endif %]
 FROM ${BASE}
+[% else %]
+# Dependabot updates the base.
+FROM [= image_base =]
+[% endif %]
 [% if 'micromamba' in (image_variants[0].base if image_variants else image_base) %]
 
 [% if image_env %]
@@ -28,9 +31,17 @@ WORKDIR /home/mambauser
 ENTRYPOINT ["/usr/local/bin/_entrypoint.sh"]
 [% else %]
 
+[% if gpu or compiled_dependencies %]
+# The distribution's Python, with its headers and a compiler: pip builds with
+# them a dependency that publishes only an sdist (pycuda), or that has no
+# wheel for the image's platform.
+[% else %]
+# The distribution's Python.
+[% endif %]
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip \
+    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip[% if gpu or compiled_dependencies %] \
+        python3-dev gcc g++[% endif %] \
     && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH

@@ -1,47 +1,123 @@
-# koszullab/chromosight at 2e6bf59, as MIGRATION.md's CS-1 to CS-7 leave it. Not
-# attached to the session that wrote this file: what the plan does not say
-# (the license's variant, the authors, the layout) its session checks.
+# koszullab/chromosight at 4bce71f: its .copier-answers.yml (chromokit v0.2.2), and
+# the answers it gives the questions that v0.3.1 adds, from its files.
 distribution: chromosight
-project_name: chromosight
+project_name: Chromosight
 package: chromosight
 command: chromosight
-entry_point: chromosight.cli.chromosight:main
-cli: docopt
-description: Detect patterns, such as loops and borders, in Hi-C contact maps by computer vision.
+entry_point: chromosight.cli.chromosight:cli
+cli: click
+description: Detect loops (and other patterns) in Hi-C contact maps.
 version: 1.6.3
-# Its date on PyPI.
-released: "2022-10-05"
-version_module: ""
-# CS-1: "optionally src/": the flat layout, kept.
-src_layout: false
-license: GPL-3.0-or-later
+released: '2022-10-05'
+version_module: ''
+src_layout: true
+license: MIT
 authors:
-  - name: Cyril Matthey-Doret
-maintainers: []
-keywords: [hi-c, pattern-detection, computer-vision]
-status: 5 - Production/Stable
+- name: Cyril Matthey-Doret
+  orcid: 0000-0002-1126-1535
+- name: Lyam Baudry
+  orcid: 0000-0002-9283-674X
+- name: Axel Breuer
+- name: Rémi Montagne
+- name: Nadège Guiglielmoni
+  orcid: 0000-0002-6185-1592
+- name: Vittore Scolari
+  orcid: 0000-0003-3490-0579
+- name: Etienne Jean
+- name: Arnaud Campeas
+- name: Philippe Henri Chanut
+- name: Edgar Oriol
+  orcid: 0000-0002-9758-3112
+- name: Adrien Méot
+- name: Laurent Politis
+- name: Antoine Vigouroux
+- name: Pierrick Moreau
+  orcid: 0000-0003-3380-6214
+- name: Romain Koszul
+  orcid: 0000-0002-3086-1173
+- email: axel.cournac@pasteur.fr
+  name: Axel Cournac
+  orcid: 0000-0003-3523-2453
+maintainers:
+- email: axel.cournac@pasteur.fr
+  name: Axel Cournac
+- name: Cyril Matthey-Doret
+- name: Nadège Guiglielmoni
+keywords:
+- hi-c
+- chromatin-loops
+- pattern-detection
+- computer-vision
+- genomics
+status: 4 - Beta
 owner: koszullab
 repository: chromosight
 default_branch: master
 docs_url: https://koszullab.github.io/chromosight/
+copyright_holder: Romain Koszul Laboratory
+copyright_years: ''
+doi: ''
+paper:
+  authors:
+  - family: Matthey-Doret
+    given: Cyril
+  - family: Baudry
+    given: Lyam
+  - family: Breuer
+    given: Axel
+  - family: Montagne
+    given: Rémi
+  - family: Guiglielmoni
+    given: Nadège
+  - family: Scolari
+    given: Vittore
+  - family: Jean
+    given: Etienne
+  - family: Campeas
+    given: Arnaud
+  - family: Chanut
+    given: Philippe Henri
+  - family: Oriol
+    given: Edgar
+  - family: Méot
+    given: Adrien
+  - family: Politis
+    given: Laurent
+  - family: Vigouroux
+    given: Antoine
+  - family: Moreau
+    given: Pierrick
+  - family: Koszul
+    given: Romain
+  - family: Cournac
+    given: Axel
+  doi: 10.1038/s41467-020-19562-7
+  journal: Nature Communications
+  title: Computer vision for pattern detection in chromosome contact maps
+  year: 2020
 formats_page: formats.md
-doi: ""
-# CS-5 writes the Nature Communications 2020 paper.
-paper: null
+api_pages: package
 bioconda: true
-python_max: "3.14"
-python_dev: "3.13"
+python_max: '3.14'
+python_dev: '3.14'
 docstring_style: numpy
-line_length: 88
+line_length: 79
 ruff_version: 0.17.4
 ty_required: false
 test_data: data_test
+whitespace_exclude: ^(data_test|docs/notebooks|src/chromosight/kernels)/
 sdist_test_data: true
 pypi_only: true
 install_run: |
-  cli chromosight test
+  cli chromosight detect --threads 2 data_test/example.cool "$RUNNER_TEMP/example"
+  ls "$RUNNER_TEMP"/example.tsv "$RUNNER_TEMP"/example.json "$RUNNER_TEMP"/example.pdf
+  cli chromosight quantify data_test/example.bed2 data_test/example.cool "$RUNNER_TEMP/quantified"
+  cli chromosight report "$RUNNER_TEMP/example"
+  ls "$RUNNER_TEMP"/example.report.html
+multiqc_run: ''
 install_source_builds: {}
-test_apt: ""
+test_apt: ''
+conda_env: ''
 compiled_dependencies: false
 next_python_apt: libhdf5-dev pkg-config
 gpu: false

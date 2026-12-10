@@ -296,7 +296,10 @@ def test_a_report_without_a_sample(kit, tmp_path):
         kit.write_txt(kit.Report(), tmp_path / "report.txt", kit.Tool(name="x", version="1", format_version=1))
 
 
-def test_a_missing_column_leaves_the_row(kit, tmp_path):
+def test_a_missing_value_leaves_the_row_not_the_columns(kit, tmp_path):
+    """A missing value leaves the sample's row, and its column stays declared:
+    MultiQC takes the columns of an id from one of its files, so a run without
+    the value would hide the column of the runs beside it."""
     yaml = pytest.importorskip("yaml")
     tool = kit.Tool(
         name="x",
@@ -309,8 +312,27 @@ def test_a_missing_column_leaves_the_row(kit, tmp_path):
     kit.write_mqc(report, tmp_path / "S1.report_mqc.yaml", tool)
     content = yaml.safe_load((tmp_path / "S1.report_mqc.yaml").read_text())
     assert content["data"] == {"S1": {"n": 3, "ratio": 0.5}}
-    assert [next(iter(column)) for column in content["pconfig"]] == ["n", "ratio"]
+    assert [next(iter(column)) for column in content["pconfig"]] == ["n", "absent", "ratio"]
     assert content["description"] == "x runs (format 2)." and content["id"] == "x"
+
+
+def test_a_text_column_stays_text(kit, tmp_path):
+    """A column's text, such as a run's mode, stays text, in report_mqc.yaml
+    and on the page's cards; text that reads as a number is a number, as
+    read_txt's values are."""
+    yaml = pytest.importorskip("yaml")
+    tool = kit.Tool(
+        name="x",
+        version="1",
+        format_version=1,
+        columns=[("mode", "run", {"title": "Mode"}), ("reads", "counts", {"title": "Reads", "format": "{:,.0f}"})],
+    )
+    report = kit.Report(sections={"report": kit.report_section(tool, "S1"), "run": {"mode": "hic"}, "counts": {"reads": "1200"}})
+    kit.write_mqc(report, tmp_path / "S1.report_mqc.yaml", tool)
+    content = yaml.safe_load((tmp_path / "S1.report_mqc.yaml").read_text())
+    assert content["data"] == {"S1": {"mode": "hic", "reads": 1200.0}}
+    cards = {card["key"]: card["value"] for card in kit.key_numbers(report, tool)}
+    assert cards == {"mode": "hic", "reads": "1,200"}
 
 
 # ---------------------------------------------------------------------------
@@ -362,6 +384,43 @@ def test_multiqc_merges_the_samples_and_the_tools(kit, tmp_path):
     assert rows["S1"]["custom_content_hicstuff-pairs"] == "1000000"
     assert rows["S1"]["custom_content_hicstuff-trans_ratio"] == "0.25"
     assert rows["S2"]["custom_content_hicstuff-pairs"] == ""
+
+
+@needs_uvx
+def test_multiqc_shows_every_column_whichever_file_comes_last(kit, tmp_path):
+    """Runs that fill different columns (a ChIP-seq run its peaks, a Hi-C run
+    none) keep every column in General Statistics, a text one (the mode)
+    included, whichever file MultiQC reads last."""
+    tool = kit.Tool(
+        name="x",
+        version="1",
+        format_version=1,
+        columns=[
+            ("mode", "run", {"title": "Mode"}),
+            ("reads", "counts", {"title": "Reads", "format": "{:,.0f}"}),
+            ("peaks", "peaks", {"title": "Peaks", "format": "{:,.0f}"}),
+        ],
+    )
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    for name, mode, peaks in (("S1", "chip", 120), ("S2", "hic", None), ("S3", "hic", None)):
+        sections = {"report": kit.report_section(tool, name), "run": {"mode": mode}, "counts": {"reads": 1000}}
+        sections["peaks"] = {"peaks": peaks}
+        kit.write_mqc(kit.Report(sections=sections), runs / f"{name}.report_mqc.yaml", tool)
+    out = tmp_path / "multiqc"
+    result = subprocess.run(
+        ["uvx", "--quiet", "--from", MULTIQC, "multiqc", str(runs), "--outdir", str(out), "--force", "--strict", "--no-ansi"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    with open(out / "multiqc_data" / "multiqc_general_stats.txt", newline="") as handle:
+        rows = {row["Sample"]: row for row in csv.DictReader(handle, delimiter="\t")}
+    assert sorted(rows) == ["S1", "S2", "S3"]
+    assert rows["S1"]["custom_content_x-peaks"] == "120"
+    assert rows["S3"]["custom_content_x-peaks"] == ""
+    assert [rows[name]["custom_content_x-mode"] for name in ("S1", "S2", "S3")] == ["chip", "hic", "hic"]
 
 
 # ---------------------------------------------------------------------------

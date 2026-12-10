@@ -16,8 +16,11 @@ line does not have.
 - A table outside every command's section, such as the page's conventions,
   documents its options for every command that has them.
 - Code blocks are not read: a comment in an example is not a heading.
-- -h/--help and --version are left out; a hidden option, or a hidden command
-  (an alias), may be documented, and need not be.
+- In a cell, an option's choices (``{auto,raw}``) and metavariables (``DIR``,
+  ``[N]``, ``<file>``) are not options, and ``\\|`` is a | within the cell.
+- --help and --version are left out, with their short forms (-h, -V), which
+  are other options' elsewhere; a hidden option, or a hidden command (an
+  alias), may be documented, and need not be.
 
 chromokit's template (CONVENTIONS.md § 8) writes this file, and `copier
 update` brings its fixes.
@@ -56,22 +59,34 @@ _FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
 _COMMAND = re.compile(r"`([a-z0-9][a-z0-9_ -]*)`")
 #: What joins the commands of a heading that names several: `a` and `b`, `c`.
 _JOINED = re.compile(r"[\s,/&]*(?:(?:and|or)[\s,/&]+)*")
-#: The first cell of a table's row, and an option in it: | `-o, --outdir` | …
-_FIRST_CELL = re.compile(r"^\|([^|\n]*)\|", re.MULTILINE)
+#: The first cell of a table's row, an escaped \| within it: | `-o, --outdir` |
+_FIRST_CELL = re.compile(r"^\|((?:[^|\\\n]|\\.)*)\|", re.MULTILINE)
 _OPTION = re.compile(r"`(-[^`]+)`")
-#: Options every command has, which the page leaves out.
-_LEFT_OUT = {"-h", "--help", "-V", "--version"}
+#: What follows an option's name: its choices, {auto,raw}, or a metavariable.
+_VALUE = re.compile(r"\{[^}]*\}|\[[^\]]*\]|<[^>]*>")
+#: Options every command has, which the page leaves out with their short forms.
+_LEFT_OUT = {"--help", "--version"}
+
+
+def _names_in(span):
+    """The options a span names: -o, --outdir DIR; --balance/--no-balance."""
+    names = set()
+    for part in re.split(r"[,/]", _VALUE.sub(" ", span)):
+        words = part.split()
+        if words and words[0].startswith("-"):
+            names.add(words[0].split("=")[0])
+    return names
 
 
 def _options(text):
     """The options of the tables of text: the first cell's, in backticks."""
     found = set()
     for cell in _FIRST_CELL.findall(text):
-        for span in _OPTION.findall(cell):
-            for name in re.split(r"[,/]", span):
-                if name.strip():
-                    found.add(name.split()[0].split("=")[0])
-    return found - _LEFT_OUT
+        for span in _OPTION.findall(cell.replace("\\|", "|")):
+            names = _names_in(span)
+            if not names & _LEFT_OUT:
+                found |= names
+    return found
 
 
 def _heading_commands(heading):
@@ -96,7 +111,8 @@ def documented():
     shared = _options(text[: headings[0].start()] if headings else text)
     # The command sections that the heading is in, the innermost last.
     within = []
-    for heading, following in zip(headings, [*headings[1:], None], strict=True):
+    ends = [*headings[1:], None]
+    for heading, following in zip(headings, ends, strict=True):
         end = following.start() if following else len(text)
         found = _options(text[heading.end() : end])
         level = len(heading.group(1))
@@ -123,27 +139,38 @@ def _by_name(sections):
 
 
 [% if cli == "docopt" %]
+#: docopt's usage: up to the first blank line.
+_USAGE = re.compile(r"usage:(.*?)(?:\n[ \t]*\n|\Z)", re.IGNORECASE | re.S)
+#: A line of the options' list: an option and its synonyms (-t, --threads).
+_LISTED = re.compile(r"^[ \t]*(-.+?)(?:  |$)", re.MULTILINE)
+#: A command's name in a usage pattern.
+_SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]*")
+
+
 def _usage():
     """The usage that docopt reads: the docstring of the command's module."""
-    return importlib.import_module("[= entry_point.split(':')[0] =]").__doc__ or ""
+    module = importlib.import_module("[= entry_point.split(':')[0] =]")
+    return module.__doc__ or ""
 
 
 def _names(text):
     """The options named in text: --long, -s, without their values."""
-    names = re.findall(r"(?<![\w-])(--?[A-Za-z][\w-]*)", text)
-    return set(names) - _LEFT_OUT
+    return set(re.findall(r"(?<![\w-])(--?[A-Za-z][\w-]*)", text))
 
 
 def commands():
     """Each command of the command line, by its name, and the options of its
     usage patterns: [options] stands for every option of the options' list."""
     doc = _usage()
-    usage = re.search(r"usage:(.*?)(?:\n[ \t]*\n|\Z)", doc, re.IGNORECASE | re.S)
+    usage = _USAGE.search(doc)
     if usage is None:
         raise AssertionError("the command's module has no docopt usage")
-    # The options' list: each line, an option and its synonyms (-t, --threads).
-    listed = re.findall(r"^[ \t]*(-.+?)(?:  |$)", doc, re.MULTILINE)
-    synonyms = [_names(line) for line in listed]
+    synonyms = [_names(line) for line in _LISTED.findall(doc)]
+    # --help and --version, with their short forms.
+    left_out = set(_LEFT_OUT)
+    for names in synonyms:
+        if names & _LEFT_OUT:
+            left_out |= names
     every = set().union(*synonyms)
     patterns = []
     for line in usage.group(1).splitlines():
@@ -154,7 +181,7 @@ def commands():
             patterns[-1] += words
     found = {}
     for words in patterns:
-        name = next((w for w in words if re.fullmatch(r"[a-z][a-z0-9-]*", w)), None)
+        name = next((w for w in words if _SUBCOMMAND.fullmatch(w)), None)
         if name is None:
             continue
         text = " ".join(words)
@@ -162,7 +189,7 @@ def commands():
         for names in synonyms:
             if names & named:
                 named |= names
-        found[name] = found.get(name, set()) | named
+        found[name] = found.get(name, set()) | (named - left_out)
     return found
 
 
@@ -194,7 +221,8 @@ def commands():
     for name in cli.list_commands(context):
         walk(cli.get_command(context, name), [name])
 [% else %]
-    for entry in distribution("[= distribution =]").entry_points:
+    scripts = distribution("[= distribution =]").entry_points
+    for entry in scripts:
         if entry.group == "console_scripts":
             command = entry.load()
             if not isinstance(command, click.Command):
@@ -205,13 +233,15 @@ def commands():
 
 
 def options(path):
-    """The options of a command, and its hidden ones apart."""
+    """The options of a command, and its hidden ones apart; --help and
+    --version, with their short forms, left out."""
     shown, hidden = set(), set()
     for param in commands()[path].params:
         if isinstance(param, click.Option):
-            names = param.opts + param.secondary_opts
-            (hidden if param.hidden else shown).update(names)
-    return shown - _LEFT_OUT, hidden - _LEFT_OUT
+            names = set(param.opts + param.secondary_opts)
+            if not names & _LEFT_OUT:
+                (hidden if param.hidden else shown).update(names)
+    return shown, hidden
 
 
 def _groups(path):
@@ -242,10 +272,14 @@ def _hidden(path):
     return any(getattr(commands()[each], "hidden", False) for each in paths)
 
 
+def _shown():
+    """The commands the page documents: every one but the hidden."""
+    return sorted(path for path in commands() if not _hidden(path))
+
+
 def test_every_command_has_a_section():
     named = _by_name(documented()[0])
-    shown = [path for path in commands() if not _hidden(path)]
-    undocumented = [path for path in shown if section_of(path, named) is None]
+    undocumented = [p for p in _shown() if section_of(p, named) is None]
     missing = [path for path in undocumented if _needs_a_section(path)]
     assert not missing, f"commands that docs/cli.md misses: {missing}"
 
@@ -253,17 +287,19 @@ def test_every_command_has_a_section():
 def test_every_section_is_a_command():
     named = _by_name(documented()[0])
     unknown = sorted(set(named) - set(commands()))
-    assert not unknown, f"docs/cli.md documents commands that do not exist: {unknown}"
+    message = f"docs/cli.md documents commands that do not exist: {unknown}"
+    assert not unknown, message
 
 
-@pytest.mark.parametrize("path", sorted(p for p in commands() if not _hidden(p)))
+@pytest.mark.parametrize("path", _shown())
 def test_every_option_is_documented(path):
     sections, shared = documented()
     named = _by_name(sections)
     shown, _ = options(path)
     documented_here = named.get(section_of(path, named), set()) | shared
     missing = sorted(shown - documented_here)
-    assert not missing, f"options of `{path}` that docs/cli.md misses: {missing}"
+    message = f"options of `{path}` that docs/cli.md misses: {missing}"
+    assert not missing, message
 
 
 def test_every_documented_option_exists():
@@ -272,9 +308,11 @@ def test_every_documented_option_exists():
     known = {path: set().union(*options(path)) for path in commands()}
     unknown = []
     for names, documented_here in sections:
-        here = [known[path] for path in known if section_of(path, named) in names]
-        extra = sorted(documented_here - set().union(*here))
+        paths = [p for p in known if section_of(p, named) in names]
+        exist = set().union(*(known[p] for p in paths))
+        extra = sorted(documented_here - exist)
         unknown += [f"`{' / '.join(names)}` {name}" for name in extra]
     every = set().union(*known.values())
     unknown += [f"(every command) {name}" for name in sorted(shared - every)]
-    assert not unknown, f"docs/cli.md documents options that do not exist: {unknown}"
+    message = f"docs/cli.md documents options that do not exist: {unknown}"
+    assert not unknown, message

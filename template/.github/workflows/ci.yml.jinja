@@ -1,9 +1,15 @@
 name: CI
 
-# CONVENTIONS.md § 6: lint, test on every supported Python, the dependency
-# bounds, and the wheel installed as a user installs it[% if compiled_dependencies %], with a wheel for
-# every platform[% endif %]. On pushes to [= default_branch =], every pull request, by hand and every
-# week. release.yml does not run it again on a tag (CONVENTIONS.md § 14).
+[# The header, re-wrapped once the answers are in. #]
+[% set header %]
+CONVENTIONS.md § 6: lint, test on every supported Python, the dependency
+bounds, and the wheel installed as a user installs it[% if compiled_dependencies %], with a wheel
+for every platform[% endif %][% if multiqc_run | trim %]; MultiQC on the test data's reports[% endif %][% if conda_env %];
+the integration tests, in the conda environment of [= conda_env =][% endif %]. On pushes to
+[= default_branch =], every pull request, by hand and every week. release.yml
+does not run it again on a tag (CONVENTIONS.md § 14).
+[% endset %]
+# [= header | trim | replace('\n', ' ') | wordwrap(77, break_long_words=false, wrapstring='\n# ', break_on_hyphens=false) =]
 on:
   push:
     branches: [[= default_branch =]]
@@ -125,6 +131,32 @@ jobs:
 
       - name: The tests, with coverage
         run: uv run --locked pytest
+[% if multiqc_run | trim %]
+[% set mqc_id = distribution | lower | replace('-', '_') | replace('.', '_') %]
+
+      # CONVENTIONS.md § 12: MultiQC reads the reports of runs of the test
+      # data. Its General Statistics must give each sample a row in which a
+      # column of [= project_name =]'s report is filled; --strict fails when a
+      # module breaks. One leg only: the newest Python, on Linux.
+      - name: The reports, through MultiQC
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '[= python_newest =]'
+        run: |
+          # cli COMMAND ARGS: a command of the locked environment.
+          cli() { uv run --locked "$@"; }
+          export REPORTS="$RUNNER_TEMP/reports"
+          mkdir -p "$REPORTS"
+          [= multiqc_run | trim | indent(10) =]
+          uvx --from multiqc==1.35 multiqc "$REPORTS" --outdir "$RUNNER_TEMP/multiqc" --strict --no-ansi --quiet
+          stats="$RUNNER_TEMP/multiqc/multiqc_data/multiqc_general_stats.txt"
+          cat "$stats"
+          for sample in [% for sample in multiqc_samples %][= sample =][% if not loop.last %] [% endif %][% endfor %]; do
+            awk -F '\t' -v sample="$sample" -v ours="custom_content_[= mqc_id =]-" '
+              NR == 1 { for (i = 2; i <= NF; i++) if (index($i, ours) == 1) column[i] = 1; next }
+              $1 == sample { for (i in column) if ($i != "") found = 1 }
+              END { exit !found }
+            ' "$stats" || { echo "::error::MultiQC's General Statistics have no row for $sample with [= project_name =]'s columns"; exit 1; }
+          done
+[% endif %]
 
       # One leg only: the newest Python, on Linux.
       - name: Coverage to Codecov
@@ -266,6 +298,51 @@ jobs:
           # cli COMMAND ARGS: a command of the installed wheel[% if pypi_only %], with nothing on PATH[% endif %].
           cli() { [% if pypi_only %]env -i HOME="$HOME" PATH=/nonexistent [% endif %]"$RUNNER_TEMP/venv/bin/$1" "${@:2}"; }
           [= install_run | trim | indent(10) =]
+[% endif %]
+[% if conda_env %]
+
+  # The integration tests, with the programs pip cannot install, in the conda
+  # environment of [= conda_env =]. micromamba comes from conda-forge, checked
+  # against its hash: a third-party action would be pinned to a commit
+  # (CONVENTIONS.md § 6), and this needs none.
+  integration:
+    name: Integration tests, in the conda environment
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: micromamba
+        run: |
+          mkdir -p "$RUNNER_TEMP/micromamba"
+          cd "$RUNNER_TEMP/micromamba"
+          curl -fsSL --retry 3 -o micromamba.tar.bz2 \
+            https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-0.tar.bz2
+          echo "9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b  micromamba.tar.bz2" |
+            sha256sum --check -
+          tar -xjf micromamba.tar.bz2 bin/micromamba
+          echo "$RUNNER_TEMP/micromamba/bin" >> "$GITHUB_PATH"
+          echo "MAMBA_ROOT_PREFIX=$RUNNER_TEMP/micromamba/root" >> "$GITHUB_ENV"
+
+      - name: The environment
+        run: micromamba create --yes --name ci --file [= conda_env =]
+
+      # What the environment does not hold comes from PyPI.
+      - name: This checkout in it, and pytest
+        run: |
+          micromamba run -n ci python -m pip install -e .
+          micromamba run -n ci python -m pip install "pytest>=8" "pytest-cov>=6"
+
+      - name: What it holds
+        run: micromamba list -n ci
+
+      - name: The integration tests
+        run: |
+          # in_env COMMAND ARGS: a command in the conda environment.
+          in_env() { micromamba run -n ci "$@"; }
+          [= conda_run | trim | indent(10) =]
 [% endif %]
 [% if compiled_dependencies %]
 

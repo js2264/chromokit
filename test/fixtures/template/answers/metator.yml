@@ -1,4 +1,5 @@
-# koszullab/metaTOR at af54142, as MIGRATION.md's MT-1 to MT-5 leave it.
+# koszullab/metaTOR at 0bb7065: its .copier-answers.yml (chromokit v0.2.2), and
+# the answers it gives the questions that v0.3.1 adds, from its files.
 distribution: metator
 project_name: metaTOR
 package: metator
@@ -7,44 +8,78 @@ entry_point: metator.cli:cli
 cli: click
 description: A pipeline for binning metagenomic datasets from metaHiC data.
 version: 1.4.0
-# Its date on PyPI.
-released: "2026-11-17"
+released: '2026-11-17'
 version_module: src/metator/version.py
 src_layout: true
 license: GPL-3.0-or-later
 authors:
-  - name: Amaury Bignaud
-  - name: Jacques Serizay
+- email: amaury.bignaud@pasteur.fr
+  name: Amaury Bignaud
+- email: jacques.serizay@pasteur.fr
+  name: Jacques Serizay
 maintainers:
-  - name: Jacques Serizay
-keywords: [metagenomics, bioinformatics, hi-c]
+- email: jacques.serizay@pasteur.fr
+  name: Jacques Serizay
+keywords:
+- metagenomics
+- bioinformatics
+- hi-c
 status: 5 - Production/Stable
 owner: koszullab
 repository: metaTOR
 default_branch: master
-docs_url: https://koszullab.github.io/metator/
+docs_url: https://koszullab.github.io/metaTOR/
+copyright_holder: Romain Koszul Laboratory
+copyright_years: 2021-2026
+doi: ''
+paper:
+  authors:
+  - family: Baudry
+    given: Lyam
+  - family: Foutel-Rodier
+    given: Théo
+  - family: Thierry
+    given: Agnès
+  - family: Koszul
+    given: Romain
+  - family: Marbouty
+    given: Martial
+  doi: 10.3389/fgene.2019.00753
+  journal: Frontiers in Genetics
+  title: 'MetaTOR: A Computational Pipeline to Recover High-Quality Metagenomic Bins From Mammalian Gut
+    Proximity-Ligation (meta3C) Libraries'
+  year: 2019
 formats_page: formats.md
-doi: ""
-# MT-5 writes the Frontiers in Genetics 2019 paper.
-paper: null
+api_pages: modules
 bioconda: true
-python_max: "3.14"
-python_dev: "3.13"
+python_max: '3.14'
+python_dev: '3.13'
 docstring_style: numpy
 line_length: 130
-ruff_version: 0.17.4
-# MT-3 fixes what ty reports, then makes it required.
+ruff_version: 0.17.6
 ty_required: true
 test_data: tests_data
+whitespace_exclude: ^tests_data/
 sdist_test_data: false
 sdist_test_data_reason: tests_data/ is 28 MB; the tests run from a clone
 pypi_only: true
-install_run: ""
-install_source_builds: {}
-# pyhmmer, pyrodigal, igraph and pysam (MT-2).
-test_apt: ""
+install_run: |
+  cli metator pipeline tests_data/alignment.pairs --assembly tests_data/assembly.fa --enzyme DpnII --depth tests_data/depth.txt --size 20000 --threads 2 --outdir "$RUNNER_TEMP/run"
+  ls "$RUNNER_TEMP"/run/assembly.metacool "$RUNNER_TEMP"/run/assembly.report.html "$RUNNER_TEMP"/run/assembly.metator_*.log
+multiqc_run: ''
+install_source_builds:
+  '*':
+  - micomplete
+  x86_64-apple-darwin-*:
+  - biopython
+test_apt: ''
+conda_env: ''
 compiled_dependencies: true
-wheels_source_builds: {}
+wheels_source_builds:
+  '*':
+  - micomplete
+  x86_64-apple-darwin-*:
+  - biopython
 next_python_apt: libhdf5-dev pkg-config
 gpu: false
 image: true
@@ -52,5 +87,4 @@ image_base: ghcr.io/mamba-org/micromamba:2.10.0
 image_env: metator.yaml
 image_variants: []
 image_arm64: true
-# MT-4: the published vX.Y.Z goes on beside X.Y.Z.
 image_v_tags: true

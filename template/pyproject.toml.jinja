@@ -18,7 +18,7 @@ version = "[= version =]"
 description = "[= description | replace('"', '\\"') =]"
 readme = "README.md"
 [% if python_max != "3.14" %]
-# [= python_cap_reason =]
+# [= python_cap_reason | wordwrap(77, break_long_words=false, wrapstring='\n# ', break_on_hyphens=false) =]
 requires-python = ">=3.10,<3.[= (python_max.split('.')[1] | int) + 1 =]"
 [% else %]
 requires-python = ">=3.10"
@@ -32,8 +32,10 @@ license-files = ["LICENSE"]
 [% endmacro %]
 authors = [
 [= people(authors) =]]
+[% if maintainers %]
 maintainers = [
-[= people(maintainers or authors) =]]
+[= people(maintainers) =]]
+[% endif %]
 keywords = [[% for keyword in keywords %]"[= keyword =]"[% if not loop.last %], [% endif %][% endfor %]]
 classifiers = [
     "Development Status :: [= status =]",

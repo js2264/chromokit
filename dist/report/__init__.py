@@ -399,31 +399,39 @@ def read_txt(path):
 
 
 def _column_value(report, key, section):
-    """The value of a General Statistics column: None when missing."""
+    """The value of a General Statistics column: None when missing; a number
+    as a number (text that reads as one too), and text as text, such as a
+    run's mode."""
     value = report.sections.get(section, {}).get(key)
     if _missing(value):
         return None
     if _is_bool(value) or isinstance(value, numbers.Integral):
         return int(value)
-    return float(value)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return str(value)
 
 
 def write_mqc(report, path, tool):
     """Write report_mqc.yaml at path: MultiQC's custom content, the sample's
-    row of its General Statistics table, of tool.columns (a missing value
-    leaves its column out), under tool.id, which every sample's file
-    carries, so that MultiQC merges the samples into one table (``multiqc
-    .`` finds the files by their _mqc suffix)."""
+    row of its General Statistics table, of tool.columns, under tool.id,
+    which every sample's file carries, so that MultiQC merges the samples
+    into one table (``multiqc .`` finds the files by their _mqc suffix).
+
+    Every column is declared, the sample's values or not: MultiQC takes the
+    columns of an id from one of its files, so a run without a value would
+    hide the column of the runs beside it. A missing value leaves the row,
+    and MultiQC hides a column that no sample fills."""
     import yaml
 
     sample = report.sample
-    row, pconfig = {}, []
-    for key, section, config in tool.columns:
+    row = {}
+    pconfig = [{key: dict(config)} for key, _section, config in tool.columns]
+    for key, section, _config in tool.columns:
         value = _column_value(report, key, section)
-        if value is None:
-            continue
-        row[key] = value
-        pconfig.append({key: dict(config)})
+        if value is not None:
+            row[key] = value
     description = tool.description or f"{tool.name} runs"
     content = {
         "id": tool.id,

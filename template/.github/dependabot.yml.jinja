@@ -7,11 +7,17 @@
 # weekly bounds job re-resolves without the lock; these pull requests move the
 # lock itself.)
 #
-# uv's minor and patch updates come grouped in one pull request, which merges
-# itself once the checks that a ruleset requires on the default branch pass
-# (dependabot-automerge.yml); without such a ruleset, it waits for a review.
-# Major updates come one per pull request, and the actions[% if image %] and the image's base[% endif +%]
-# in a grouped one, for review.
+[# The paragraph, re-wrapped once the answers are in. #]
+[% set updates %]
+uv's minor and patch updates come grouped in one pull request, which merges
+itself once the checks that a ruleset requires on the default branch pass
+(dependabot-automerge.yml); without such a ruleset, it waits for a review.
+Major updates come one per pull request, and the actions[% if image and not image_variants %] and the
+image's base[% endif +%]
+in a grouped one, for review.[% if image and image_variants %] The image's bases are an ARG's, which
+Dependabot does not read: they are bumped by hand.[% endif +%]
+[% endset %]
+# [= updates | trim | replace('\n', ' ') | wordwrap(77, break_long_words=false, wrapstring='\n# ', break_on_hyphens=false) =]
 version: 2
 updates:
   - package-ecosystem: "uv"
@@ -39,7 +45,7 @@ updates:
       github-actions:
         patterns:
           - "*"
-[% if image %]
+[% if image and not image_variants %]
 
   - package-ecosystem: "docker"
     directory: "/"
